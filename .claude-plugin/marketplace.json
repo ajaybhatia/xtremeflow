@@ -1,0 +1,12 @@
+{
+  "name": "xtremeflow",
+  "owner": { "name": "Ajay Bhatia", "url": "https://github.com/ajaybhatia" },
+  "metadata": { "description": "XtremeFlow, an engineering harness for coding agents" },
+  "plugins": [
+    {
+      "name": "xtremeflow",
+      "source": "./",
+      "description": "Shape the work with the human, then deliver it in an autonomous orchestrator loop with approval gates, role agents and recorded evidence."
+    }
+  ]
+}

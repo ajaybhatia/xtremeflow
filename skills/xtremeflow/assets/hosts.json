@@ -1,0 +1,44 @@
+{
+  "verified": "2026-12-13",
+  "hosts": {
+    "claude": {
+      "agents": ".claude/agents",
+      "hooks": ".claude/settings.json"
+    },
+    "antigravity": {
+      "agents": ".agents/agents",
+      "hooks": ".agents/hooks.json",
+      "model": {
+        "haiku": "flash",
+        "sonnet": "flash",
+        "opus": "pro",
+        "fable": "pro"
+      },
+      "tools": {
+        "write": [
+          "read_file",
+          "edit_file",
+          "write_file",
+          "run_command"
+        ],
+        "readOnly": [
+          "read_file",
+          "run_command"
+        ]
+      }
+    },
+    "codex": {
+      "agents": ".codex/agents",
+      "hooks": ".codex/hooks.json",
+      "model": {
+        "haiku": "gpt-6-luna",
+        "sonnet": "gpt-6.2-sol",
+        "opus": "gpt-6.3-astra",
+        "fable": "gpt-6.3-astra"
+      }
+    },
+    "opencode": {
+      "agents": ".opencode/agents"
+    }
+  }
+}

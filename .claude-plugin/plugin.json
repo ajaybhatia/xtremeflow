@@ -1,0 +1,30 @@
+{
+  "name": "xtremeflow",
+  "displayName": "XtremeFlow",
+  "version": "1.0.0",
+  "description": "Engineering harness for coding agents. Shape the work with the human, then deliver it in an autonomous orchestrator loop: role agents, human approval gates, recorded evidence, and tickets and pull requests kept in your tracker.",
+  "author": {
+    "name": "Ajay Bhatia",
+    "url": "https://github.com/ajaybhatia"
+  },
+  "homepage": "https://github.com/ajaybhatia/xtremeflow",
+  "repository": "https://github.com/ajaybhatia/xtremeflow",
+  "license": "MIT",
+  "keywords": [
+    "workflow",
+    "orchestration",
+    "multi-agent",
+    "human-in-the-loop",
+    "code-review",
+    "qa",
+    "e2e",
+    "tickets"
+  ],
+  "agents": [
+    "./skills/xtremeflow/roles/xf-e2e.md",
+    "./skills/xtremeflow/roles/xf-implementer.md",
+    "./skills/xtremeflow/roles/xf-qa.md",
+    "./skills/xtremeflow/roles/xf-reviewer.md",
+    "./skills/xtremeflow/roles/xf-security.md"
+  ]
+}
