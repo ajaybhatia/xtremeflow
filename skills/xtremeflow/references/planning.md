@@ -1,0 +1,69 @@
+# Plan: tickets, the DAG, the launch package
+
+The plan turns the design into tickets that workers can build without you in the room, ordered so that as many as possible run at once.
+
+## Tickets
+
+Cut the work into **vertical slices**: each ticket delivers behaviour that can be verified on its own. A ticket fits one worker in one sitting and one reviewer in fifteen minutes; past roughly 400 changed lines, split it.
+
+| Type | Delivers | Worker |
+|---|---|---|
+| `build` | Behaviour, with the tests that prove its criteria | `xf-implementer` |
+| `qa` | An independent proof: a test suite derived from the criteria | `xf-qa` |
+| `e2e` | The critical journeys through the integrated system | `xf-e2e` |
+| `security` | A security review, or a hardening change | `xf-security` for the review, `xf-implementer` for the change |
+| `ops` | Pipeline, infrastructure, migration tooling, observability | `xf-implementer` |
+| `docs` | The documents the change made false, and the ADRs | `xf-implementer`, fast tier |
+
+Write each ticket from `assets/templates/ticket.md` into `tickets/<id>.md`. Ids are `T-01`, `T-02`, in planned order.
+
+A ticket is **ready** when:
+
+- its acceptance criteria are checkable and trace to the PRD;
+- its dependencies are named;
+- its files are claimed, as globs. A ticket with no claim is taken to touch everything, and runs alone;
+- its verification plan names the commands and the evidence it owes (`references/verification.md`);
+- no question about it is still open;
+- its risk is set.
+
+## The DAG
+
+- Add a dependency only where a ticket needs another's code or contract. Every false dependency costs parallel width.
+- **Contracts first.** A ticket that fixes an interface or a schema lets everything behind it run in parallel.
+- A **tracer bullet** first, where the path is uncertain: the thinnest slice that runs end to end. It proves the design before the plan widens.
+- Parallel tickets claim disjoint files. Two tickets that need the same file get a dependency between them.
+
+A Full-track plan also carries:
+
+- a **system verification** ticket, `e2e` or `qa`, that depends on every build ticket;
+- a `docs` ticket when behaviour visible to users or operators changes;
+- on high risk, a `security` ticket for the review after the code it covers. The threat model is not a ticket: it is part of the design (`references/security.md`), and each of its mitigations names the ticket that builds it;
+- an `ops` ticket for any migration, pipeline or infrastructure change.
+
+Register the plan and check it:
+
+```text
+xf ticket add T-01 --title "..." --type build --risk normal --files "src/api/**,tests/api/**"
+xf ticket add T-02 --title "..." --type build --deps T-01 --files "src/ui/**"
+xf check
+xf next
+```
+
+## Increments
+
+When the whole would make a pull request nobody can review, past roughly 800 changed lines outside generated files or more than about ten tickets, split it into increments. Each one is shippable, has its own Ship gate, and is its own initiative (`xf init <slug>-2 ...` once the one before it is done). Plan the first in detail and outline the rest.
+
+## The launch package
+
+Fill `assets/templates/launch-package.md` into `launch.md`:
+
+- the goal, in two lines;
+- the tickets in order, with what runs in parallel;
+- how each will be proven;
+- the risks and the one-way doors;
+- the gaps in the CI pipeline (`references/operations.md`, Pipeline), each with an `ops` ticket proposed;
+- the branch model, and where tickets and documents will be published;
+- the **mandate** you ask for, sized to the plan: `commit` for any branch work, `push` and `open-pr` for a pull request, `tracker-write` to keep the tickets current, `merge` and `companion-agents` only where the human has shown they want them;
+- what the host's own permission prompts will still interrupt.
+
+Done when every criterion in the PRD is delivered by exactly one ticket (a `qa` or `e2e` ticket may prove it a second time), every ticket is ready, `xf check` passes, and `xf next` shows the first wave you expect.

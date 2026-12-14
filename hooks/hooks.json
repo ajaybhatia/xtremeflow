@@ -1,0 +1,28 @@
+{
+  "description": "Loads XtremeFlow at session start, surfaces unfinished work, and keeps the delivery loop running until a gate or the end, and refuses a gate resolution that does not quote the human's answer.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.md\"" },
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/skills/xtremeflow/scripts/xf.mjs", "context"], "timeout": 10 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/skills/xtremeflow/scripts/xf.mjs", "sign"], "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/skills/xtremeflow/scripts/xf.mjs", "guard"], "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

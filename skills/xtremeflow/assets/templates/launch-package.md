@@ -1,0 +1,50 @@
+# Launch: <title>
+
+## Goal
+
+<Two lines.>
+
+## Plan
+
+| Ticket | Type | Risk | Depends on | Delivers |
+|---|---|---|---|---|
+| T-01 | <type> | <risk> | <ids> | <the outcome> |
+
+First wave, in parallel: <ids>. Critical path: <ids>.
+
+## Proof
+
+| Ticket | How it will be proven |
+|---|---|
+| T-01 | <checks, and the evidence it owes> |
+
+System verification: <the ticket, and what it runs>.
+
+## Risks and one-way doors
+
+- <risk>: <mitigation>
+- One-way door: <decision>. Approving this launch approves the decision. A step that destroys or migrates data, and every irreversible step on critical risk, still stops at its own `one-way-door` gate with the rehearsal.
+
+## How it will run
+
+- Branch model: <single | integration | trunk>, landing on `<branch>` through <one pull request | a pull request per ticket>
+- Tickets published to: <tracker>. Documents: <where the PRD, the design and the ADRs will live>
+- Models: <the orchestrator's model, and any role that departs from its default tier>
+- The host will still prompt for: <commands>, unless you allow them
+
+## Mandate requested
+
+- [ ] `commit`: commit on the initiative's branches
+- [ ] `push`: push those branches
+- [ ] `open-pr`: open and update the pull request
+- [ ] `tracker-write`: create, update and close the tickets, and post evidence on them
+- [ ] `merge`: perform the merge the Ship gate approves (on `trunk`: each ticket's pull request, once CI is green and its required reviews approve)
+- [ ] `companion-agents`: run <which CLI> as <which role>
+
+Limits: <n> parallel writers, <n> fix cycles per ticket.
+
+I will stop and ask when a gate condition appears: scope, design, a one-way door, security, spend, quality, an outward action not listed above, or anything in production.
+
+## The decision
+
+Approve this plan and this mandate? Recommendation: <yours>.
