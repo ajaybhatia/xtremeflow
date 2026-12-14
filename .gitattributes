@@ -1,0 +1,2 @@
+# The skill is prose and scripts that parse it: keep LF line endings on every platform.
+* text=auto eol=lf
