@@ -12,7 +12,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SKILL = path.join(ROOT, 'skills/xtremeflow');
 const problems = [];
 const check = (ok, message) => ok || problems.push(message);
-const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
+// A Windows checkout may carry CRLF line endings: read every document as LF.
+const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8').replace(/\r\n/g, '\n');
 const json = (...parts) => JSON.parse(read(...parts));
 const list = (dir) => fs.readdirSync(path.join(SKILL, dir)).map((name) => `${dir}/${name}`);
 
