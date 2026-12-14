@@ -685,7 +685,7 @@ const commands = {
       const { command = '', file_path = '' } = input.tool_input ?? {};
       const decide = (permissionDecision, permissionDecisionReason) =>
         say(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } }));
-      if (/\.xtremeflow\/.+\/state\.json$/.test(file_path)) return decide('ask', 'XtremeFlow: the state file holds your approvals; only xf writes it.');
+      if (/\.xtremeflow[\\/].+[\\/]state\.json$/.test(file_path)) return decide('ask', 'XtremeFlow: the state file holds your approvals; only xf writes it.');
       const id = command.match(/\bxf\b.*\bgate\s+resolve\s+(G-\d+)/s)?.[1];
       if (!id || /--link[= ]/.test(command) || !input.transcript_path) return;
       const root = findRoot(input.cwd ?? process.cwd());
