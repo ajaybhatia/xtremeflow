@@ -239,8 +239,9 @@ test('a gate holds its ticket until the human answers, and only the human waives
 test('a command that cannot start is recorded as a failed check', () => {
   const r = launched();
   const result = r.run('--ticket', 'T-1', '--', 'definitely-not-a-command-xf');
-  assert.equal(result.status, 127);
-  assert.equal(r.state().tickets[0].evidence[0].exit, 127);
+  // POSIX reports the missing program (127); Windows runs it through cmd.exe, which exits 1.
+  assert.equal(result.status, process.platform === 'win32' ? 1 : 127);
+  assert.equal(r.state().tickets[0].evidence[0].exit, result.status);
 });
 
 test('a check gets no stdin to wait on', () => {

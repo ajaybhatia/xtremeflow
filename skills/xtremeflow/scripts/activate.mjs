@@ -223,7 +223,7 @@ function hookConfig(host, json) {
     antigravity: posix(path.relative(path.dirname(path.join(target, HOSTS[host].hooks)), script)),
     codex: `$(git rev-parse --show-toplevel)/${rel(script)}`,
   };
-  const xf = (command) => `node "${inside(script) ? fromRepo[host] : script}" ${command}`;
+  const xf = (command) => `node "${inside(script) ? fromRepo[host] : posix(script)}" ${command}`;
   const foreign = (entries) => (entries ?? []).filter((entry) => !JSON.stringify(entry).includes(OURS));
   if (host === 'antigravity') {
     const format = '--format antigravity';
