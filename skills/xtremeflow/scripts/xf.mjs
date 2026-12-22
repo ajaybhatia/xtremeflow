@@ -329,13 +329,14 @@ function claudeCode(confirm) {
   const textOf = (content) => (Array.isArray(content) ? content.filter((block) => block.type === 'text').map((block) => block.text).join('\n') : String(content ?? ''));
   // An agent's report arrives as the result of its launch, which may begin with a header line, in the
   // notification that it finished, or as a message from it, which the result of its launch ties to the
-  // call. Each has its own wrapping. A header line that names a gate stays: it may hold it.
+  // call. Each has its own wrapping, and only that is taken off: what the agent wrote above a ruling stays,
+  // and so does a header line that names a gate, which may hold it.
   const arrived = (call, text) => {
     const { name, input = {}, at } = calls.get(call) ?? {};
     if (name === 'Bash') talk.results.push({ input: String(input.command), text });
     if (name?.startsWith('mcp__')) talk.results.push({ tool: name.split('__').at(-1), input: JSON.stringify(input), text });
     if (['Agent', 'Task'].includes(name))
-      talk.reports.push({ role: `${input.subagent_type} ${input.description}`, started: at, text: text.replace(/^\s*<task-notification>[^]*?<result>|^(?:Another Claude session sent a message:\n)?<agent-message .*\n(?!.*Gate:).*\n|^\[Subagent hand-back\] (?!.*Gate:).*\n/, '').replace(/^\s*\[harness: .*\n/, '') });
+      talk.reports.push({ role: `${input.subagent_type} ${input.description}`, started: at, text: text.replace(/^\s*<task-notification>[^]*?<result>|^(?:Another Claude session sent a message:\n)?<agent-message [^>\n]*>\n(?:\[Subagent hand-back\] (?!.*Gate:).*\n)?|^\[Subagent hand-back\] (?!.*Gate:).*\n/, '').replace(/^\s*\[harness: (?!.*Gate:).*\n/, '') });
   };
   for (const entry of files.flatMap((file) => fs.readFileSync(file, 'utf8').split('\n')).map(parsed)) {
     if (!entry || entry.isSidechain) continue;
