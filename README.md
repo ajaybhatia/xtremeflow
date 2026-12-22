@@ -215,7 +215,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies,
 
 - The skill is instructions, and a model can fail to follow instructions. `xf` and the hooks catch a good part of that, but they are not a sandbox. Keep branch protection and required reviews on.
 - Going away is new. It is tested against the format of recorded Claude Code sessions, but it has not been through a long unattended run.
-- Checked approvals and away mode on Antigravity, and away mode on Codex, are built and tested, and not yet run live. On OpenCode one small unattended run has been done.
+- Checked approvals and away mode on Antigravity, and away mode on Codex, are built and tested, and not yet run live. On Claude Code and OpenCode one small unattended run each has been done.
 - Codex support and four of the trackers were written from documentation and have not been run.
 - It has not been run on Windows.
 - Several agents working on a feature use more tokens than one. Triage keeps small work small, and the fast tier is used wherever it is enough.
