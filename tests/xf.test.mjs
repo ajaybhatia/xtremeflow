@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { accept, approve, finish, guard, launched, NODE, pass, repo, XF_RUN } from './helpers.mjs';
+import { accept, approve, finish, guard, launched, NODE, pass, patch, repo, XF_RUN } from './helpers.mjs';
 
 test('init creates a shaping initiative and ignores local-only files', () => {
   const r = repo();
@@ -97,6 +97,20 @@ test('next schedules by dependencies, writer limit, file ownership and gates', (
   r.ok('gate', 'open', 'scope', '--question', 'Drop the E2E journey?', '--blocks', 'T-3');
   assert.deepEqual(JSON.parse(r.ok('next', '--json')).wait.find((w) => w.id === 'T-3'), { id: 'T-3', why: 'held by gate G-02' });
   assert.match(r.no('ticket', 'set', 'T-3', 'in-progress'), /held by open gate G-02/);
+});
+
+test('one claim has many spellings, and a claim that leaves the repository is a claim on everything', () => {
+  const r = launched();
+  const waits = (files) => {
+    patch(r, (s) => Object.assign(s.tickets[1], { deps: [], files: [files] }));
+    return JSON.parse(r.ok('next', '--json')).wait.some(({ id, why }) => id === 'T-2' && why === 'shares files with T-1');
+  };
+  for (const files of ['./src/api/**', 'src//api/a', '././src/api', 'src/ui/../api/**', 'src\\api\\**', '.\\src\\api\\a', '.', './', './**', '..', '../other/**', 'src/../../x', '/src/ui/**', 'C:\\repo\\src\\ui', 'src/ui/*/../../api/a', 'src/ui/{../api}/a', 'SRC/Api/**', 'sr?/api/**', '{src}/api/**'])
+    assert.ok(waits(files), files);
+  for (const files of ['./src/ui/**', 'src/api/../ui/**', 'src\\ui\\**', '..src/api/**']) assert.ok(!waits(files), files);
+  patch(r, (s) => Object.assign(s.tickets[0], { files: ['app/[id]/page.tsx'] }));
+  assert.ok(waits('app/[id]/**'));
+  assert.ok(!waits('app/about/**'), 'a bracket is part of an ordinary path');
 });
 
 test('the writer limit caps parallel work', () => {

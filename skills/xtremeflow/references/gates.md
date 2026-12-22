@@ -98,7 +98,7 @@ Only the human's own answer resolves a gate, or the ruling of an approver they l
 | `scope` | What changed, the smallest change to the plan that answers it, the effect on tickets |
 | `design` | The options with their trade-offs, how reversible each is, your recommendation. An approved choice becomes an ADR |
 | `one-way-door` | What becomes impossible afterwards, the rollback plan or why none exists, and a rehearsal: the migration run on a copy, the contract change tried against its consumers |
-| `security` | The finding, the attack path, the impact, the cost of fixing it against the risk of accepting it, and when the acceptance expires. An acceptance is recorded with `xf review <id> waived --by "<reviewer>" --gate <gate id> --note "..."`, at a `security` or `quality` gate opened after that reviewer's latest finding |
+| `security` | The finding, the attack path, the impact, the cost of fixing it against the risk of accepting it, and when the acceptance expires. An acceptance is recorded with `xf review <id> waived --by "<reviewer>" --gate <gate id> --note "..."`, at a `security` or `quality` gate opened for this ticket after that reviewer's latest finding, not one it came under by its files |
 | `spend` | The amount, what it buys, the cheaper alternative |
 | `quality` | What keeps failing, with evidence, and the options: another cycle, a narrower ticket, or the human takes it |
 | `outward` | The exact action and its target |

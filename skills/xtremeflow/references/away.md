@@ -54,7 +54,7 @@ To correct or extend an away, ask again: the answer to the new terms replaces th
 | `ship`, `one-way-door`, `security`, `spend`, `outward`, `production` | Never |
 | Any gate on `critical` risk | Never |
 
-While the human is away, `xf can` says yes only to an action that is both in the mandate and among those they left. No finding is waived, no risk is lowered and no ticket is dropped: park it instead. A new ticket, or one whose files you change, takes the risk and the used fix cycles of the open tickets whose files it shares, and every gate open on those holds it too. These limits hold in every initiative of the repository until the human is back, also when their time is up. An approver decides only in the initiative whose terms they agreed to.
+While the human is away, `xf can` says yes only to an action that is both in the mandate and among those they left. No finding is waived, no risk is lowered and no ticket is dropped: park it instead. A new ticket, or one whose files you change, takes the risk and the used fix cycles of the open tickets whose files it shares, and of any ticket that gave those files up in this away, accepted since or not. Every gate open on those holds it too. Such a gate waives no finding on the ticket it came to hold. These limits hold in every initiative of the repository until the human is back, also when their time is up. An approver decides only in the initiative whose terms they agreed to.
 
 A launch approved by the human also approves the one-way doors its package names. A launch approved by proxy does not: open a `one-way-door` gate for each new dependency, contract change or migration in the plan, holding the tickets that need it, and deliver the rest.
 

@@ -8,9 +8,9 @@ Please report a vulnerability privately through GitHub: the **Report a vulnerabi
 
 XtremeFlow is instructions plus three small Node.js scripts with no dependencies. It makes no network calls and collects nothing.
 
-- `xf.mjs` reads and writes `.xtremeflow/` in your repository and executes nothing, so allowing it in your agent's permission settings cannot run a command. It writes through no symbolic link. It does record approvals (`xf gate resolve`, `xf away start`, `xf confirm`): the next section says how far those are checked.
+- `xf.mjs` reads and writes `.xtremeflow/` in your repository and executes nothing, so allowing it in your agent's permission settings cannot run a command. It reads no state and writes nothing through a symbolic link there. It does record approvals (`xf gate resolve`, `xf away start`, `xf confirm`): the next section says how far those are checked.
 - `xf-run.mjs` executes the command it is given, exactly as given, and stores the output in `.xtremeflow/<slug>/evidence/`. Allowing it is the same as allowing every command, so leave it to your agent's normal permission checks.
-- `activate.mjs` writes to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and, with `--host`, to the agent and hook folders of the hosts you name. `--dry-run` shows the changes first, and `--remove` undoes them.
+- `activate.mjs` writes to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and, with `--host`, to the agent and hook folders of the hosts you name. It writes and deletes nothing through a link that leads out of the repository or into `.git`. `--dry-run` shows the changes first, and `--remove` undoes them.
 - The hooks run `xf context` when a session starts and `xf guard` when the agent tries to stop. On Claude Code, `xf sign` also runs before shell commands and file edits. It writes nothing. Set `XTREMEFLOW_GUARD=off` to disable the guard.
 
 ## How far an approval is checked
@@ -19,7 +19,7 @@ On Claude Code, `xf` reads the transcript of the running session before it recor
 
 - whole sentences from a message you typed after the gate opened and, if you have been away, after you last left. Text you pasted or had selected in your editor is taken out first. How Claude Code marks such text was not confirmed on a real transcript, so do not rely on that part;
 - a comment or a review in your tracker, when `gh`, `glab` or an MCP tool read it, unfiltered, from an issue or a pull request: the link, an author whose login is the account named, the words, and a date that is late enough in the same way. You must have named that account in the session, in the answer to an earlier gate or in the one that began an away, or have answered an earlier gate from it in the tracker. Text that XtremeFlow posted carries a marker and never counts;
-- while you are away, a ruling in the first lines of a report from an approver agent that was dispatched after the gate opened. `xf` applies that ruling itself. Once an approver has held a gate, no later ruling closes it, nor another gate of the same kind on the same tickets.
+- while you are away, a ruling in the first lines of a report from an approver agent that was dispatched after the gate opened. `xf` applies that ruling itself. Once an approver has held a gate, no later ruling closes it, nor another gate of the same kind on the same tickets. A HOLD that nobody recorded binds only within the session it was reported in.
 
 An away starts only after the terms were written to you in the session and you typed an answer to them. It ends only after you have sent another message. Until then its limits hold in every initiative of the repository, even when the time you named has passed. A linked git worktree outside `.xtremeflow/worktrees/` has a state of its own, so an away does not bind there.
 
