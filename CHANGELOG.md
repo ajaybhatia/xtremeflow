@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 - 2026-12-23
+
+- **An approval that an approver only quotes no longer counts as its ruling.** In 1.1.0 `xf` could take it for one on Claude Code, when a background approver's message had one line of its own above the quote.
+- A ruling in a message without Claude Code's hand-back line, as older versions send it, is now found.
+- **The agent no longer handles a tracker's credentials.** You sign in, and the tool keeps the login. Bitbucket goes through Atlassian's MCP server, or `curl --netrc` with a line you add to `~/.netrc` yourself. Linear goes through its MCP server only. Azure DevOps uses `az devops invoke` where it used REST.
+
 ## 1.1.0 - 2026-12-22
 
 - **Away mode.** `xf away ask` puts the terms to you: until when, and which actions you leave. Your answer to them starts the away. A new role agent, `xf-approver`, then rules on launch, scope, design and quality gates, and `xf` applies the ruling it finds in the report. Everything else waits for you, merges included. The limits hold in every initiative of the repository until you write again, and `xf away report` shows what happened. The guide is `references/away.md`. It is fully checked on Claude Code, where one small unattended run has been done.
