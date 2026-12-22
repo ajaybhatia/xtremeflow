@@ -490,3 +490,42 @@ test('an open launch or ship gate is ended only by its answer, and cancelling wa
   r.ok('gate', 'resolve', 'G-03', '--rejected', '--by', 'maintainer', '--note', 'no');
   r.ok('set-status', 'cancelled', '--next', 'stopped by maintainer');
 });
+
+test('xf writes nowhere but inside its folder: through no symbolic link, and to no name that leads out', { skip: process.platform === 'win32' }, () => {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'xf-outside-'));
+  const file = path.join(outside, 'precious');
+  fs.writeFileSync(file, 'mine');
+
+  const r = launched();
+  const ours = path.join(r.dir, '.xtremeflow/demo');
+  fs.symlinkSync(file, path.join(ours, '.guard.json'));
+  guard(r);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'mine');
+
+  fs.symlinkSync(outside, path.join(ours, 'evidence'));
+  assert.match(r.run('--ticket', 'T-1', '--', NODE, '-e', '0').stderr, /is a symbolic link/);
+  assert.deepEqual(fs.readdirSync(outside), ['precious']);
+  fs.rmSync(path.join(ours, 'evidence'));
+
+  const state = r.state();
+  fs.writeFileSync(path.join(ours, 'state.json'), JSON.stringify({ ...state, slug: '../..', tickets: [{ ...state.tickets[0], id: '../../../../T-1' }] }));
+  assert.match(r.run('--ticket', '../../../../T-1', '--', NODE, '-e', '0').stderr, /leads out of it/);
+  assert.match(r.no('set', '--next', 'x'), /leads out of it/);
+  assert.ok(!fs.existsSync(path.join(r.dir, 'state.json')));
+
+  fs.renameSync(ours, path.join(outside, 'demo'));
+  fs.symlinkSync(path.join(outside, 'demo'), ours);
+  const lock = path.join(outside, 'demo/state.lock');
+  fs.writeFileSync(lock, '');
+  fs.utimesSync(lock, 0, 0);
+  const before = fs.readFileSync(path.join(outside, 'demo/state.json'), 'utf8');
+  assert.match(r.no('set', '--next', 'x'), /is a symbolic link/);
+  assert.equal(fs.readFileSync(path.join(outside, 'demo/state.json'), 'utf8'), before);
+  assert.ok(fs.existsSync(lock), 'nor does it clear a stale lock there');
+
+  const fresh = repo();
+  fs.mkdirSync(path.join(fresh.dir, '.xtremeflow'));
+  fs.symlinkSync(path.join(outside, 'new'), path.join(fresh.dir, '.xtremeflow/.gitignore'));
+  assert.match(fresh.no('init', 'demo', '--title', 'x'), /is a symbolic link/);
+  assert.ok(!fs.existsSync(path.join(outside, 'new')));
+});

@@ -8,6 +8,7 @@
 // the bookkeeping here without permitting arbitrary commands.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -151,12 +152,29 @@ function read(root, slug) {
 const slugs = (root) =>
   fs.existsSync(ws(root)) ? fs.readdirSync(ws(root)).filter((dir) => fs.existsSync(ws(root, dir, 'state.json'))).sort() : [];
 
-function write(root, state) {
-  state.updated = now();
-  const file = ws(root, state.slug, 'state.json');
-  fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(state, null, 2)}\n`);
-  fs.renameSync(`${file}.tmp`, file);
+// A path under .xtremeflow to write to. A repository can bring symbolic links, or names in its state,
+// that would lead a write somewhere else.
+function own(root, ...parts) {
+  let at = root;
+  for (const part of ['.xtremeflow', ...parts]) {
+    at = path.join(at, part);
+    if (part === '..' || /[\\/]/.test(part) || fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink())
+      fail(`xf writes only inside .xtremeflow, and ${at} is a symbolic link or leads out of it`);
+  }
+  return at;
 }
+
+// The one way to write a file under .xtremeflow.
+function put(root, parts, data) {
+  const file = own(root, ...parts);
+  const temp = `${file}.${randomUUID()}`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(temp, data, { flag: 'wx' });
+  fs.renameSync(temp, file);
+  return file;
+}
+
+const write = (root, state) => put(root, [state.slug, 'state.json'], `${JSON.stringify({ ...state, updated: now() }, null, 2)}\n`);
 
 function resolveSlug(root, wanted) {
   const all = slugs(root);
@@ -168,7 +186,7 @@ function resolveSlug(root, wanted) {
 
 // One xf process mutates a state file at a time; parallel xf-run calls queue here.
 function update(root, slug, mutate) {
-  const lock = ws(root, slug, 'state.lock');
+  const lock = own(root, slug, 'state.lock');
   for (let tries = 0; ; tries++) {
     try {
       fs.closeSync(fs.openSync(lock, 'wx'));
@@ -392,9 +410,7 @@ const commands = {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? '')) fail('slug must be lowercase letters, digits and hyphens');
     if (!opts.title) fail('init needs --title "..."');
     if (fs.existsSync(ws(root, slug, 'state.json'))) fail(`initiative "${slug}" already exists`);
-    fs.mkdirSync(ws(root, slug), { recursive: true });
-    const ignore = ws(root, '.gitignore');
-    if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+    if (!fs.existsSync(ws(root, '.gitignore'))) put(root, ['.gitignore'], '*\n');
     write(root, {
       schema: 1,
       slug,
@@ -579,10 +595,9 @@ const commands = {
       child.on('close', (code) => resolve(code ?? 1));
     });
     const git = (...args) => spawnSync('git', args, { cwd, encoding: 'utf8' }).stdout?.trim() ?? '';
-    const log = ws(root, slug, 'evidence', opts.ticket, `${now().replace(/[:.]/g, '-')}-${label.replace(/[^\w.-]+/g, '-').slice(0, 40)}.log`);
+    const name = `${now().replace(/[:.]/g, '-')}-${label.replace(/[^\w.-]+/g, '-').slice(0, 40)}.log`;
     const output = Buffer.concat(chunks).subarray(-LOG_LIMIT);
-    fs.mkdirSync(path.dirname(log), { recursive: true });
-    fs.writeFileSync(log, output);
+    const log = put(root, [slug, 'evidence', opts.ticket, name], output);
     if (exit !== 0 && !opts.verbose) process.stderr.write(`${output.toString().trimEnd().split('\n').slice(-TAIL_LINES).join('\n')}\n`);
     update(root, slug, (s) =>
       ticketOf(s, opts.ticket).evidence.push({ kind: 'run', label, cmd: quoted, exit, ms: Date.now() - started, sha: git('rev-parse', '--short', 'HEAD') || 'no-git', dirty: Boolean(git('status', '--porcelain')), at: now(), log: path.relative(root, log) }),
@@ -660,7 +675,7 @@ const commands = {
         const marker = ws(root, slug, '.guard.json');
         const print = JSON.stringify([s.tickets.map((t) => [t.id, t.status, t.reviews, t.evidence.length]), s.gates.map((g) => g.status)]);
         if (continued && fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === print) continue;
-        fs.writeFileSync(marker, print);
+        put(root, [slug, '.guard.json'], print);
         const reason = [
           `XtremeFlow: "${s.title}" is still delivering (${count(s, 'accepted')}/${s.tickets.filter((t) => t.status !== 'dropped').length} tickets accepted). Keep the loop running.`,
           start.length ? `Start now: ${start.map((t) => t.id).join(', ')}.` : '',
