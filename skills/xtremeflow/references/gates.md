@@ -42,7 +42,7 @@ Ask for what the plan needs and no more. A mandate without `commit` carries one 
 An approved `outward` gate permits the one action its question names, once. It does not change the mandate: `xf can <action>` goes on refusing, and `xf` refuses `--allow` on any gate but an approved `launch`. When the human widens the mandate for the rest of the initiative ("push from now on"), record that as a second launch gate. `--allow` replaces the list, so pass all of it:
 
 ```text
-xf gate open launch --question "Extend the mandate with push?" --recommend "..."
+xf gate open launch --question "Extend the mandate with push?" --recommend "..." --allow commit,push
 xf gate resolve <id> --approved --by <name> --allow commit,push --note "<their words>"
 ```
 
@@ -75,7 +75,7 @@ No mandate covers these. Each needs its own gate, every time:
    xf gate resolve <id> --approved|--rejected --by <who> --note "<their words>"
    ```
 
-   `references/hosts.md` (Checking an answer) says what counts as a quote, and the output says whether `xf` could check it. `xf` checks that the words were said, not that they mean what you record: reread the whole message, which `xf` stores and prints for a launch, and take `--allow` from it.
+   When the human answers with `xf confirm` in a terminal of their own, that closes the gate, and there is nothing for you to resolve. `references/hosts.md` (Checking an answer) says when to offer it and what counts as a quote, and the output says whether `xf` could check it. `xf` checks that the words were said, not that they mean what you record: reread the whole message, which `xf` stores and prints for a launch, and take `--allow` from it.
 
    Resolving the last open gate sets the status back to `delivering`. While another gate is still open the status stays `waiting-human`: `xf set-status delivering` when the answer has freed a ticket. Each parked ticket the gate held comes back with `xf ticket set <id> in-progress`, and its worker gets the answer. A ticket returning from `blocked` uses no fix cycle.
 
@@ -128,4 +128,4 @@ When the human is not at the session, the request goes where they will see it. A
 
    An MCP tool for issues or pull requests works too. Nothing else does: a file, a gist or a web page is not a comment. The human must have named the account in this session, in the answer to an earlier gate or in the one that began an away, or have answered an earlier gate from it in the tracker.
 
-   Azure Boards, Jira and Linear give no such record. There, and whenever `xf` does not find it, tell the human what you read and have them confirm it in the session.
+   Azure Boards, Jira and Linear give no such record, and on Antigravity `xf` does not read any. There, and whenever `xf` does not find it, tell the human what you read and have them confirm it in the session or with `xf confirm`.

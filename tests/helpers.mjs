@@ -2,7 +2,7 @@
 // Claude Code conversation that xf can check answers against.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +15,8 @@ export const NODE = process.execPath;
 
 // The tests start on a host without a conversation, whatever runs them; session() turns it into Claude Code.
 const CONFIG = fs.mkdtempSync(path.join(os.tmpdir(), 'xf-claude-'));
-for (const name of ['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID']) delete process.env[name];
+export const AGENT_SHELL = ['CLAUDECODE', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CONVERSATION_ID', 'COPILOT_CLI', 'COPILOT_AGENT_SESSION_ID', 'CURSOR_AGENT'];
+for (const name of [...AGENT_SHELL, 'CLAUDE_CODE_SESSION_ID']) delete process.env[name];
 process.env.CLAUDE_CONFIG_DIR = CONFIG;
 export const ELSEWHERE = { env: { ...process.env } };
 
@@ -37,6 +38,13 @@ export function repo() {
   const state = () => JSON.parse(fs.readFileSync(path.join(dir, '.xtremeflow/demo/state.json'), 'utf8'));
   return { dir, xf, run, ok, no, state };
 }
+
+export const stateFile = (r, slug = 'demo') => path.join(r.dir, '.xtremeflow', slug, 'state.json');
+export const patch = (r, change) => {
+  const state = r.state();
+  change(state);
+  fs.writeFileSync(stateFile(r), JSON.stringify(state));
+};
 
 // An initiative with three tickets (T-2 and T-3 depend on T-1) that has passed the launch gate.
 // It does so on a host without a conversation: a test that needs one calls session() afterwards.
@@ -105,4 +113,40 @@ export function rule(r, talk, id, ruling = 'APPROVE', { allow = '-', slug = 'dem
   const dispatch = `t${randomUUID()}`;
   talk.adds(call(dispatch, 'Agent', { subagent_type: 'xf-approver', description: 'Rule on a gate' }), result(dispatch, `Gate: ${slug} ${id}\nRuling: ${ruling}\nAllow: ${allow}\nWhy: it fits.`));
   return ['gate', 'resolve', id, '--proxy', 'xf-approver', '--note', 'it fits'];
+}
+
+export const noTerminal = process.platform === 'win32' || spawnSync('script', ['--version']).error
+  ? 'there is no script command here to make a terminal with' : false;
+export const GATE = (id) => new RegExp(`Type "approve ${id}" or "reject ${id}", or press Enter to skip: `);
+export const ALLOW = /or "allow none": /;
+export const NAME = /Your name, for the record: /;
+// Runs xf confirm in a pseudo-terminal. Each reply waits for its prompt; a function runs before the reply it
+// returns. `through` is a shell command that runs xf confirm as "$@".
+export function terminal(r, replies, { args = [], env = {}, through = '"$@"' } = {}) {
+  const command = ['sh', '-c', through, 'sh', NODE, XF, 'confirm', ...args];
+  const inTerminal = process.platform === 'darwin' ? ['-q', '/dev/null', ...command] : ['-qec', command.map((part) => `'${part}'`).join(' '), '/dev/null'];
+  return new Promise((resolve, reject) => {
+    // What Node gives a child as its input is a socket, which macOS's script refuses: cat makes it a pipe.
+    const child = spawn('sh', ['-c', 'cat | { script "$@"; echo "exit $?"; }', 'sh', ...inTerminal], { cwd: r.dir, env: { ...process.env, ...env }, detached: true });
+    const rest = [...replies];
+    let out = '';
+    let seen = 0;
+    // The whole group, or a prompt that nobody answers would keep the test waiting.
+    const timer = setTimeout(() => process.kill(-child.pid, 'SIGKILL'), 8000);
+    child.stdout.on('data', (data) => {
+      out += data;
+      if (/^exit \d+$/m.test(out)) return child.stdin.end();
+      const at = rest.length ? out.slice(seen).search(rest[0][0]) : -1;
+      if (at < 0) return;
+      seen = out.length;
+      const [, reply] = rest.shift();
+      child.stdin.write(`${typeof reply === 'function' ? reply() : reply}\r`);
+    });
+    child.on('error', reject);
+    child.on('close', () => {
+      clearTimeout(timer);
+      if (rest.length) reject(new Error(`still waiting for ${rest[0][0]} in:\n${out}`));
+      resolve({ out: out.replace(/\r/g, ''), status: Number(out.match(/^exit (\d+)$/m)?.[1]) });
+    });
+  });
 }

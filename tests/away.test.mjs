@@ -4,14 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { accept, BEFORE, call, ELSEWHERE, finish, guard, launched, leave, NOTIFIED, notification, queued, repo, result, rule, session, typed, until, user, wrote } from './helpers.mjs';
+import { accept, BEFORE, call, ELSEWHERE, finish, guard, launched, leave, notification, NOTIFIED, patch, queued, repo, result, rule, session, stateFile, typed, until, user, wrote } from './helpers.mjs';
 
-const stateFile = (r) => path.join(r.dir, '.xtremeflow/demo/state.json');
-const patch = (r, change) => {
-  const state = r.state();
-  change(state);
-  fs.writeFileSync(stateFile(r), JSON.stringify(state));
-};
 // A plan that waits at its launch gate, G-01, in a session of its own.
 function planned() {
   const r = repo();
@@ -72,7 +66,7 @@ test('an away begins with terms the human saw and then answered', () => {
   for (const more of [['--by', 'x'], ['--until', until(9)], ['--allow', 'push']]) assert.match(r.no(...start, ...more), /The terms are those of the last xf away ask/);
   assert.match(r.ok(...start), /ajay is away until .*Z, leaving commit \(checked/);
   const [{ from, said, until: end, ...away }] = r.state().aways;
-  assert.deepEqual(away, { by: 'ajay', allows: ['commit'], words: 'Yes, that is right.', message: 'Yes, that is right. See you.', ended: null });
+  assert.deepEqual(away, { by: 'ajay', allows: ['commit'], words: 'Yes, that is right.', message: 'Yes, that is right. See you.', checked: true, ended: null });
   assert.ok(said < from);
   assert.match(r.ok('context'), /\naway: ajay until .*Z, leaving commit: "Yes, that is right\."\nnext: The human is away: send G-01 to xf-approver/);
 
@@ -106,17 +100,38 @@ test('a message that answered something else begins no away, in any initiative',
   r.ok(...start('other', 'Fine for the other one too.'));
 });
 
+test('words from before the human left, in any initiative, begin no away', () => {
+  const r = launched('commit,push');
+  const side = (...args) => [...args, '--slug', 'side'];
+  r.ok(...side('init', 'side', '--title', 'Side'));
+  r.ok(...side('ticket', 'add', 'S-1', '--title', 'Extra', '--files', 'lib/**'));
+  r.ok(...side('gate', 'open', 'launch', '--question', '?'));
+  r.ok(...side('gate', 'resolve', 'G-01', '--approved', '--by', 'ajay', '--note', 'yes', '--allow', 'commit,push'));
+  const talk = session();
+  const show = (slug, allow) => talk.adds(wrote(r.ok('away', 'ask', '--by', 'ajay', '--until', until(3), '--allow', allow, '--slug', slug)));
+  show('side', 'commit,push');
+  talk.adds(typed('First finish the docs.'));
+  show('demo', 'commit');
+  talk.adds(typed('Yes, that is right.'));
+  r.ok('away', 'start', '--note', 'Yes, that is right.', '--slug', 'demo');
+
+  assert.match(r.no(...side('away', 'start', '--note', 'First finish the docs.')), /typed after you showed them the terms and they left/);
+  assert.match(r.no(...side('can', 'push')), /ajay is away and did not leave push/);
+  talk.adds(typed('Push the side one too.'));
+  r.ok(...side('away', 'start', '--note', 'Push the side one too.'));
+  r.ok(...side('can', 'push'));
+});
+
 test('leaving needs a conversation to check and never widens the mandate', () => {
   const { r, talk } = delivering('commit,push,merge');
   const ask = ['away', 'ask', '--by', 'ajay', '--until', until(3), '--allow'];
-  assert.match(r.xf([...ask, 'commit'], ELSEWHERE).stderr, /not supported on this host yet: every gate waits for the human/);
   assert.match(r.no(...ask, 'commit,open-pr'), /the mandate lacks open-pr.*Have the human answer a launch gate.*gate open launch/);
   r.ok('can', 'merge');
   leave(r, talk, 'commit');
   r.ok('can', 'commit');
   for (const action of ['push', 'merge']) assert.match(r.no('can', action), new RegExp(`ajay is away and did not leave ${action}`));
   const gate = open(r, 'scope', '--blocks', 'T-3');
-  assert.match(r.xf(rule(r, talk, gate), ELSEWHERE).stderr, /not supported on this host yet\. The gate waits for the human/);
+  assert.match(r.xf(rule(r, talk, gate), ELSEWHERE).stderr, /cannot read the conversation on this host\. The gate waits for the human/);
   back(r, talk);
   r.ok('can', 'merge');
 });
@@ -135,9 +150,7 @@ test('what the human left ends with their time, and its limits hold until they a
   for (const view of ['status', 'context']) assert.match(r.ok(view), /\naway: ajay until 2000\S+, now over, and they are not back/);
 
   assert.match(r.no('away', 'end'), /ajay has sent no message here since they left/);
-  const away = fs.readFileSync(stateFile(r));
-  assert.match(r.xf(['away', 'end'], ELSEWHERE).stdout, /ajay is back \(not checked/);
-  fs.writeFileSync(stateFile(r), away);
+  assert.match(r.xf(['away', 'end'], ELSEWHERE).stderr, /only ajay can say that they are back, in a terminal of their own: node ".*" confirm/);
   talk.adds(typed('How is it going?'));
   assert.match(r.xf(['away', 'end'], { env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'gone' } }).stderr, /cannot find the transcript/);
   assert.match(r.ok('away', 'end'), /ajay is back \(checked/);

@@ -102,7 +102,7 @@ test('--host writes role agents in each host format', () => {
 
   const agy = r.read('.agents/agents/xf-reviewer.md');
   assert.match(agy, /\nmodel: pro\n/);
-  assert.match(agy, /tools:\n {2}- read_file\n {2}- run_command\nmodel: pro\n---/);
+  assert.match(agy, /tools:\n {2}- read_file\n {2}- run_command\n {2}- send_message\nmodel: pro\n---/);
   assert.match(r.read('.agents/agents/xf-implementer.md'), /\n {2}- edit_file\n[\s\S]*\nmodel: flash\n/);
 
   const codex = r.read('.codex/agents/xf_security.toml');

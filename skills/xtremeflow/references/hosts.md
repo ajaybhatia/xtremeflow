@@ -27,11 +27,13 @@ It is idempotent. It never overwrites an agent file it did not generate. It writ
 | Model per dispatch | `model` and `effort` on the dispatch | The agent file | The agent file | The agent file |
 | Read-only roles | Edit tools withheld; the shell is not | Edit tools withheld; the shell is not | By instruction: the sandbox is inherited | Edit denied; the shell is not |
 | Asking the human | `AskUserQuestion`. A gate: in the chat | Chat | Chat | The question tool |
-| Checking an answer | By `xf`, in the session's transcript | Not yet | Not yet | Not yet |
-| Away mode | Yes | Not yet | Not yet | Not yet |
+| Checking an answer | By `xf`, in the session's transcript | By `xf`, in the conversation's files † | Only with `xf confirm` † | Only with `xf confirm` |
+| Away mode | Yes | Yes † | Rulings unchecked † | Rulings unchecked |
 | Loop guard and resume | Hooks from the plugin or `.claude/settings.json` | `.agents/hooks.json` | `.codex/hooks.json`, trusted once with `/hooks` | None: the instructions hold the loop |
 
 Claude Code, Antigravity and OpenCode were verified by loading the generated agents in each. The Codex files follow its documentation and were not run.
+
+† Built, not yet run live: tests cover it and nobody has seen it work inside that agent. When it refuses something it should accept, `xf confirm` is the way on.
 
 Two host behaviours to plan for:
 
@@ -54,18 +56,38 @@ The human can switch the guard off with `XTREMEFLOW_GUARD=off`.
 
 ## Checking an answer
 
-On Claude Code `xf gate resolve` and `xf away start` look for the answer in the transcript of the running session, so it does not matter how the command is written or whether a hook is installed. What counts:
+Three ways, from the strongest check to none:
 
-- **A message the human sent** after the gate opened or the terms were asked: typed, sent while you worked, or given to `claude -p`. `--note` holds one or more whole sentences of it: `ok` taken from "no, that is not ok" is no quote. A comma does not end a sentence, nor does a line break before a lower-case word, and a question keeps its question mark. A choice made in `AskUserQuestion` comes back as tool output and does not count. Neither does what they pasted or had selected in the editor, nor, for a gate, anything they sent before they last left.
-- **A tracker comment** named with `--link` (`references/gates.md`, Approvals through the tracker).
+| | Where |
+|---|---|
+| The human runs `xf confirm` | Every host |
+| `xf` finds their message in the conversation | Claude Code, Antigravity |
+| `xf` takes your word for theirs, and records that it was not checked | Every other host, except while the human is away |
+
+### In the conversation
+
+On Claude Code and Antigravity `xf gate resolve` and `xf away start` look for the answer in the files of the running session, so it does not matter how the command is written or whether a hook is installed. What counts:
+
+- **A message the human sent** after the gate opened or the terms were asked: typed, sent while you worked, or given to `claude -p`. `--note` holds one or more whole sentences of it: `ok` taken from "no, that is not ok" is no quote. A comma does not end a sentence, nor does a line break before a lower-case word, and a question keeps its question mark. A choice made in `AskUserQuestion` comes back as tool output and does not count. Neither does, on Claude Code, what they pasted or had selected in the editor, nor, for a gate, anything they sent before they last left.
+- **A tracker comment** named with `--link`, on Claude Code only (`references/gates.md`, Approvals through the tracker).
 - **For `--proxy`**, the report of an `xf-approver` dispatched after the gate opened (`references/away.md`).
 - **For `xf away start`**, also the paragraph of terms in a message of yours before theirs. For `xf away end`, any message they sent since they left.
 
-When `xf` cannot find the transcript it refuses, and nothing you do in this session changes that. Tell the human the three causes: `CLAUDE_CODE_SKIP_PROMPT_HISTORY` is set, `claude -p` ran with `--no-session-persistence`, or Claude Code is older than 2.1.132. The gate waits until they answer it in a session that keeps its transcript.
+On Antigravity a message counts when the transcript and the history of typed prompts both have it. A prompt from `agy -p` is in the transcript only, so it does not count. Neither, sometimes, does the first message of a conversation, which the history may file under none: have the human type the answer again, or run `xf confirm`. Pasted text does count, because the history keeps it like typed text. Read the whole message before you record an answer from it, and make sure that the words are theirs.
 
-A pre-tool hook, `xf sign`, refuses two things: a shell command that names `state.json` under `.xtremeflow/` (read the state with `xf status --json`), and one that changes the variables `xf` finds the transcript by. It is a reminder and can fail open.
+When `xf` cannot find the transcript it refuses, and only `xf confirm` gets the gate answered in this session. On Claude Code, tell the human the three causes: `CLAUDE_CODE_SKIP_PROMPT_HISTORY` is set, `claude -p` ran with `--no-session-persistence`, or Claude Code is older than 2.1.132.
 
-Elsewhere this is not supported yet. `xf` takes the human's word on trust and refuses `--proxy` and any new away. The output and the gate's `checked` field say which it was. A human who wants the host's prompt to be their signature keeps `xf gate resolve` out of the rule that allows `xf`.
+A pre-tool hook, `xf sign`, refuses two things: a shell command that names `state.json` under `.xtremeflow/` (read the state with `xf status --json`), and one that changes the variables by which `xf` knows the agent it runs in and finds the transcript. It is a reminder and can fail open. Only Claude Code runs it.
+
+### In a terminal of their own
+
+`xf confirm` is the human's command. Opening a Launch or Ship gate prints it with the full paths, and so does a refusal: give it to them as printed, and end your turn. It shows each open gate of the initiative, for a launch with the tickets and the actions you ask for, the terms of an away that wait, and, during an away, asks whether they are back. They type the answer; Enter skips. It refuses in every shell an agent started, so you cannot run it for them, and an editor's terminal that carries an agent's variable is refused too: they open one outside the editor. Afterwards read what they answered with `xf status --json`: `checked` is `terminal`, and `note` holds what they typed, conditions included.
+
+### On your word
+
+On a host whose conversation `xf` cannot read, `xf gate resolve --by` records what you say they said. The output and the gate's `checked` field say that nothing was checked. At a Launch or Ship gate, show the `xf confirm` command with your request: once you have resolved the gate, it is too late for it. From the moment an away has begun until it has ended, `xf` refuses such an answer for every gate of every initiative in the repository, and only `xf confirm` closes one.
+
+A human who wants the host's prompt to be their signature keeps `xf gate resolve` out of the rule that allows `xf`.
 
 ## Permission prompts are not gates
 
