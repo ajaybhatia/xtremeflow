@@ -61,7 +61,7 @@ A launch approved by the human also approves the one-way doors its package names
 ## A gate by proxy
 
 1. **Open the gate** as always (`references/gates.md`). A Launch gate does not end your turn when an approver may decide it.
-2. **Dispatch `xf-approver`** after the gate opened, one gate per dispatch, with a fresh context. Give it the initiative's slug, the gate id and kind, the request (`assets/templates/approval-request.md` or the launch package), the human's whole message and the actions they left, and the paths of the plan and the evidence. Put the case against the request as plainly as the case for it.
+2. **Dispatch `xf-approver`** after the gate opened, one gate per dispatch, with a fresh context. Give it the initiative's slug, the gate id and kind, the request (`assets/templates/approval-request.md` or the launch package), the human's whole message and the actions they left, and the paths of the plan and the evidence. Put the case against the request as plainly as the case for it. Leave its model and effort as its role file sets them, or higher.
 
    Without the role agent, use a generic subagent: the body of `roles/xf-approver.md` opens its prompt, and the description of the dispatch contains `xf-approver`, by which `xf` finds the report. On Antigravity set `Role` to `xf-approver` in either case, and tell it to send the whole report to you with `send_message`: its last reply does not reach you as a report. Dispatch it there in a turn of its own: when another call of the same turn fails, `xf` cannot tell whose report it is. You never rule yourself.
 3. **Record the ruling**, whatever it is:
