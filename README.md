@@ -131,7 +131,7 @@ Work that has to wait is parked, and the rest goes on. When you are back you get
 
 Before you go, the agent asks about the things that protect you while nobody is watching: a sandbox, a token that reaches only this repository, branch protection. It cannot check those itself, so please take the question seriously. Nothing restarts a session that dies while you are away. The work stays where it stopped until someone opens the next one.
 
-This works in Claude Code only, for now. It depends on `xf` being able to look up what you said, and on the other agents it cannot do that yet, so there every gate waits for you.
+How much of this is checked depends on the agent. On Claude Code `xf` looks up what you said and what the approver ruled. The same is built for Antigravity, and not yet run live. On OpenCode, Codex and the others `xf` cannot read the conversation. There you begin and end the time away yourself with `xf confirm` (below), and an approver's ruling is what the agent reports: it is recorded and shown to you as not checked. This has been run live on OpenCode, not yet on the others.
 
 ## Evidence on every ticket
 
@@ -184,7 +184,17 @@ While work is open you can look at it at any time (the same path note as above a
 node .agents/skills/xtremeflow/scripts/xf.mjs status
 ```
 
-`xf` only reads and writes its own folder and never runs a command, so allowing it in your agent's permission settings cannot execute anything. It does record your approvals, though. On Claude Code `xf` looks each one up in the conversation. A gate closes on whole sentences you typed after it opened, on a comment you posted in the tracker since then, or, while you are away, on the approver's ruling. A choice you click in a question dialog does not count, so answer gates in the chat. `xf` checks that the words were said. It cannot tell whether they mean what the agent recorded, so it keeps your whole message next to the record and shows it when a launch is approved. This catches an agent that approves its own plan. It does not stop one that sets out to cheat, and [SECURITY.md](SECURITY.md) says where the line is. On other agents there is no such check yet. If you want the permission prompt to be your signature there, leave `xf gate resolve` out of the allow rule. The checks themselves run through a second script, `xf-run`, which stays under your agent's normal permission prompts.
+`xf` only reads and writes its own folder and never runs a command, so allowing it in your agent's permission settings cannot execute anything. It does record your approvals, though. On Claude Code `xf` looks each one up in the conversation (on Antigravity too: built, not yet run live). A gate closes on whole sentences you typed after it opened, on a comment you posted in the tracker since then (Claude Code only), or, while you are away, on the approver's ruling. A choice you click in a question dialog does not count, so answer gates in the chat. `xf` checks that the words were said. It cannot tell whether they mean what the agent recorded, so it keeps your whole message next to the record and shows it when a launch is approved. This catches an agent that approves its own plan. It does not stop one that sets out to cheat, and [SECURITY.md](SECURITY.md) says where the line is. On other agents `xf` takes the agent's word for what you said, and records that.
+
+On any agent you can answer for yourself instead. Open a terminal outside the agent, in your repository, and run:
+
+```sh
+node .agents/skills/xtremeflow/scripts/xf.mjs confirm
+```
+
+It shows each question that waits, and you type the answer. Enter skips one. It refuses to run in a shell that an agent started, or in an editor's terminal that looks like one. The refusal has been seen live in Claude Code and OpenCode, and a time away has been begun with it for OpenCode.
+
+The checks themselves run through a second script, `xf-run`, which stays under your agent's normal permission prompts.
 
 ## What it adds to your repository
 
@@ -205,6 +215,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies,
 
 - The skill is instructions, and a model can fail to follow instructions. `xf` and the hooks catch a good part of that, but they are not a sandbox. Keep branch protection and required reviews on.
 - Going away is new. It is tested against the format of recorded Claude Code sessions, but it has not been through a long unattended run.
+- Checked approvals and away mode on Antigravity, and away mode on Codex, are built and tested, and not yet run live. On OpenCode one small unattended run has been done.
 - Codex support and four of the trackers were written from documentation and have not been run.
 - It has not been run on Windows.
 - Several agents working on a feature use more tokens than one. Triage keeps small work small, and the fast tier is used wherever it is enough.

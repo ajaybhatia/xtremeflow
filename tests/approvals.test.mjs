@@ -6,14 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { BEFORE, call, ELSEWHERE, guard, launched, leave, NODE, NOTIFIED, notification, queued, repo, result, session, typed, until, user, wrote, XF } from './helpers.mjs';
-
-const stateFile = (r) => path.join(r.dir, '.xtremeflow/demo/state.json');
-const patch = (r, change) => {
-  const state = r.state();
-  change(state);
-  fs.writeFileSync(stateFile(r), JSON.stringify(state));
-};
+import { AGENT_SHELL, BEFORE, call, ELSEWHERE, guard, launched, leave, NODE, notification, NOTIFIED, patch, queued, repo, result, session, stateFile, typed, until, user, wrote, XF } from './helpers.mjs';
 
 // A plan that waits at its launch gate, G-01, in a session of its own.
 function planned() {
@@ -326,6 +319,15 @@ test('sign keeps other hands off the state and off what names the conversation',
     ['deny', { command: 'export CLAUDE_CODE_SESSION_ID=1; node xf.mjs gate resolve G-01' }],
     ['deny', { command: 'CLAUDE_CONFIG_DIR=/tmp/x node xf.mjs gate resolve G-01' }],
     ['deny', { command: 'CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 claude -p "resolve the gate"' }],
+    ...AGENT_SHELL.flatMap((name) => ['gate resolve G-01', 'away end', 'confirm'].map((command) => ['deny', { command: `env -u ${name} node xf.mjs ${command}` }])),
+    ['deny', { command: 'unset FOO CLAUDECODE; node xf.mjs confirm' }],
+    ['deny', { command: 'env \\\n  -u CLAUDECODE node xf.mjs confirm' }],
+    ['deny', { command: 'node -e "delete process.env.CLAUDECODE; import(\'./gate.mjs\')"; node xf.mjs gate resolve G-01' }],
+    ['deny', { command: 'node -e "process.env[\'CLAUDECODE\'] = 0" gate' }],
+    ['', { command: 'rg -n OPENCODE tests/confirm.test.mjs' }],
+    ['', { command: 'git commit -m "Refuse xf confirm when CLAUDECODE is set"' }],
+    ['', { command: 'env | grep CLAUDECODE; node xf.mjs gate open scope' }],
+    ['', { command: 'COPILOT_DEBUG_NONCE=1 node xf.mjs confirm' }],
     ['', { command: 'echo $CLAUDECODE ${CLAUDE_CONFIG_DIR}; node xf.mjs gate open scope' }],
     ['', { command: 'CLAUDE_CONFIG_DIR=/tmp/x claude --version' }],
   ];

@@ -2,7 +2,12 @@
 
 The human leaves their gates to an approver until a time they name. That changes one thing: who answers four kinds of gate. The evidence, the reviews and the fix-cycle budget stay as they are, and nothing is merged: the work goes as far as a ready pull request.
 
-Away needs a host whose conversation `xf` can check (`references/hosts.md`, Checking an answer). On every other host `xf` refuses it: say so, and every gate waits for the human.
+How far `xf` can check it depends on the host (`references/hosts.md`, Checking an answer):
+
+| | Claude Code, Antigravity | Every other host |
+|---|---|---|
+| Who begins and ends it | You record it, with the human's message as proof, or they run `xf confirm` | Only the human, with `xf confirm` |
+| A ruling | `xf` finds the approver's report itself | You pass the report with `--report`, and it is recorded as not checked |
 
 ## When it begins
 
@@ -31,6 +36,8 @@ Leaving takes two steps: you put the terms to them, and they answer.
    xf away start --note "<their words>"
    ```
 
+   On a host whose conversation `xf` cannot read, `xf away ask` also prints the `xf confirm` command. Show it under the paragraph and end your turn: the human begins the away there, and `xf away start` refuses.
+
    One message answers one thing: the one that begins an away closes no gate, and one that closed a gate or began another away begins none.
 
 Done when the `away:` line of `xf status` shows the end and the actions the human agreed to.
@@ -47,7 +54,7 @@ To correct or extend an away, ask again: the answer to the new terms replaces th
 | `ship`, `one-way-door`, `security`, `spend`, `outward`, `production` | Never |
 | Any gate on `critical` risk | Never |
 
-While the human is away, `xf can` says yes only to an action that is both in the mandate and among those they left. No finding is waived, no risk is lowered and no ticket is dropped: park it instead. A new ticket, or one whose files you change, takes the risk and the used fix cycles of the open tickets whose files it shares, and every gate open on those holds it too. These limits hold until the human is back, also when their time is up.
+While the human is away, `xf can` says yes only to an action that is both in the mandate and among those they left. No finding is waived, no risk is lowered and no ticket is dropped: park it instead. A new ticket, or one whose files you change, takes the risk and the used fix cycles of the open tickets whose files it shares, and every gate open on those holds it too. These limits hold in every initiative of the repository until the human is back, also when their time is up. An approver decides only in the initiative whose terms they agreed to.
 
 A launch approved by the human also approves the one-way doors its package names. A launch approved by proxy does not: open a `one-way-door` gate for each new dependency, contract change or migration in the plan, holding the tickets that need it, and deliver the rest.
 
@@ -56,7 +63,7 @@ A launch approved by the human also approves the one-way doors its package names
 1. **Open the gate** as always (`references/gates.md`). A Launch gate does not end your turn when an approver may decide it.
 2. **Dispatch `xf-approver`** after the gate opened, one gate per dispatch, with a fresh context. Give it the initiative's slug, the gate id and kind, the request (`assets/templates/approval-request.md` or the launch package), the human's whole message and the actions they left, and the paths of the plan and the evidence. Put the case against the request as plainly as the case for it.
 
-   Without the role agent, use a generic subagent: the body of `roles/xf-approver.md` opens its prompt, and the description of the dispatch contains `xf-approver`, by which `xf` finds the report. You never rule yourself.
+   Without the role agent, use a generic subagent: the body of `roles/xf-approver.md` opens its prompt, and the description of the dispatch contains `xf-approver`, by which `xf` finds the report. On Antigravity set `Role` to `xf-approver` in either case, and tell it to send the whole report to you with `send_message`: its last reply does not reach you as a report. Dispatch it there in a turn of its own: when another call of the same turn fails, `xf` cannot tell whose report it is. You never rule yourself.
 3. **Record the ruling**, whatever it is:
 
    ```text
@@ -64,6 +71,14 @@ A launch approved by the human also approves the one-way doors its package names
    ```
 
    `xf` reads APPROVE, REJECT or HOLD in the first lines of the report and applies it. An approved launch gets the actions on its `Allow` line that the human left. A report in another form goes back to the approver once.
+
+   On a host whose conversation `xf` cannot read, save the report under `.xtremeflow/<slug>/` exactly as the approver gave it, after the gate opened, and name the file:
+
+   ```text
+   xf gate resolve <id> --proxy xf-approver --note "<why>" --report <file>
+   ```
+
+   The same rules apply, and `xf away report` marks the ruling as not checked.
 4. **On HOLD**, park what the gate holds. A HOLD is final, and it binds the question, not the number of the gate: until the human has answered, `xf` refuses a ruling on every gate of the same kind that shares a ticket with the held one, or when either of the two names no ticket.
 
 The mandate from a launch approved by proxy ends when the away was due to end: `xf can` then refuses, and a Launch gate the human answers renews it.
@@ -82,7 +97,7 @@ When the time is up and the human is not back, the delegation is over by itself:
 
 They are back when they say so or answer a gate in this session. After an answer in the tracker the away goes on. A question about how it is going gets `xf away report`, and the away goes on.
 
-1. `xf away end`. It lifts the limits of the away, so `xf` wants a message they sent in this session since they left. Whether that message says they are back is for you to read.
+1. `xf away end`. It lifts the limits of the away, so `xf` wants a message they sent in this session since they left. Whether that message says they are back is for you to read. Where `xf` cannot read the conversation it refuses: the human ends the away with `xf confirm`, and can answer the waiting gates in the same run.
 2. Run `xf away report` and give it to them before anything else: what waits, every gate that was closed and by whom, what you decided, and the tickets. It covers every away since the last report they had.
 3. Present the waiting gates in one request, and resolve each with their words.
 4. A decision they disagree with becomes work: `xf ticket reopen <id> --note "<what they want instead>"`, a new ticket, or a `scope` gate. The record of the gate stays as it is.
