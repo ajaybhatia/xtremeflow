@@ -86,14 +86,14 @@ Register each ticket: `xf ticket add <id> --title "..." --type build|qa|e2e|secu
 One approval turns shaping into autonomous delivery. Present the launch package (`assets/templates/launch-package.md`): what will be built and in what order, how each ticket will be proven, the risks, and the **mandate** you ask for. The mandate names the outward actions you may take without asking again: `commit`, `push`, `open-pr`, `tracker-write`, `merge`, `companion-agents`.
 
 ```text
-xf gate open launch --question "Approve the plan and the mandate?" --recommend "..."
+xf gate open launch --question "Approve the plan and the mandate?" --recommend "..." --allow <the actions you ask for>
     ... the state waits, the human answers ...
 xf gate resolve <id> --approved --by <name> --allow <the actions they approved> --note "<their words>"
 ```
 
 Opening the gate sets the state to `waiting-human` and **ends your turn**: present the package and wait for the human's reply. The approval sets the state to `delivering`; a rejection returns it to `shaping`.
 
-The request that started the work is not the approval. It asked for an outcome; the launch gate approves your plan and your mandate, which the human has not seen yet. Resolve the gate only with an answer the human gave after you presented the package: `--by` names them and `--note` quotes them. On Claude Code `xf` looks the quote up in the conversation and refuses one the human did not send after the gate opened (`references/hosts.md`, Checking an answer). It cannot tell what the words mean: record exactly what the whole message allows.
+The request that started the work is not the approval. It asked for an outcome; the launch gate approves your plan and your mandate, which the human has not seen yet. Resolve the gate only with an answer the human gave after you presented the package: `--by` names them and `--note` quotes them. On Claude Code and Antigravity `xf` looks the quote up in the conversation and refuses one the human did not send after the gate opened. On any host the human can answer with `xf confirm`, in a terminal of their own (`references/hosts.md`, Checking an answer). `xf` cannot tell what the words mean: record exactly what the whole message allows.
 
 The mandate covers this initiative and exactly the actions listed. `xf can <action>` answers whether an action is covered; anything else outward needs its own gate. What the request already said about outward actions ("and open a PR") goes into the mandate you propose.
 

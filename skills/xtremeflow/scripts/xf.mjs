@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import readline from 'node:readline/promises';
 import { isatty } from 'node:tty';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +27,11 @@ const MANDATE = ['commit', 'push', 'open-pr', 'merge', 'tracker-write', 'compani
 const LEAVABLE = MANDATE.filter((action) => action !== 'merge');
 // Every text the loop posts carries this line, so that its own words never pass for an answer.
 const POSTED = '<!-- xtremeflow -->';
+// What the agents set in every shell they start. Exact names: an editor's own terminal, where the human
+// types, can carry relatives such as COPILOT_DEBUG_NONCE.
+const AGENT_SHELL = ['CLAUDECODE', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CONVERSATION_ID', 'COPILOT_CLI', 'COPILOT_AGENT_SESSION_ID', 'CURSOR_AGENT'];
+// What tells xf where it runs and where the conversation is.
+const WHERE = [...AGENT_SHELL, 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_SKIP_PROMPT_HISTORY'];
 const TRACK = ['standard', 'full'];
 const RISK = ['normal', 'high', 'critical'];
 const VERDICT = ['approve', 'changes', 'waived'];
@@ -67,12 +73,16 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
   gate open <${GATE_KIND.join('|')}>
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
+            launch only: [--allow ${MANDATE.join(',')}], the actions you ask for
   gate resolve <id> --approved|--rejected --by <human> --note "<their words>" [--link <tracker comment>]
             launch only: [--allow ${MANDATE.join(',')}] [--max-writers n] [--max-fix-cycles n]
             resolving the last open gate ends the wait
-            in Claude Code the answer is looked up in the conversation
-  gate resolve <id> --proxy xf-approver --note "<why>"
+            in Claude Code and Antigravity the answer is looked up in the conversation
+  gate resolve <id> --proxy xf-approver --note "<why>" [--report <file>]
             while the human is away: applies what xf-approver ruled on a ${PROXY_KIND.join(', ')} gate
+            --report holds the approver's report, only where xf cannot read the conversation
+  confirm                            for the human, in a terminal of their own: they answer the open gates,
+            begin an away on the terms last asked, and end it. Refused in an agent's shell
   away ask --by <human> --until <ISO date or time> [--allow ${LEAVABLE.join(',')}]
             prints the terms to show the human, word for word; asking again replaces them
   away start --note "<their words>"  their answer to the terms: an approver now decides for them
@@ -112,7 +122,9 @@ const parsed = (text) => {
   }
 };
 
-const howSure = (checked) => (checked ? 'checked against the conversation' : 'not checked: no conversation to check against');
+const howSure = (checked) => (checked === 'terminal' ? 'confirmed in a terminal' : checked ? 'checked against the conversation' : 'not checked: no conversation to check against');
+// How the human answers outside the agent, on any host.
+const confirmBy = (root, slug) => `node "${SELF}" confirm --dir "${root}" --slug ${slug}`;
 const say = (text) => process.stdout.write(`${text}\n`);
 
 function parse(argv) {
@@ -290,19 +302,24 @@ function update(root, slug, mutate) {
 // What the rules check an answer against, in a form that names no host:
 //   said     what the human sent: { at, text }
 //   shown    what the orchestrator wrote to them: { at, text }
-//   results  what a shell command (no `tool`) or an MCP tool returned: { tool, input, text }
-//   reports  what an agent reported: { role, started, text }
+//   results  what a shell command (no `tool`) or an MCP tool returned: { tool, input, text };
+//            null on a host where xf does not read them
+//   reports  what an agent reported: { role, started, text }, and `cut` when the rest of it is lost
 // or `missing`, why there is none. A host whose conversation xf can read gets its reader here.
-const conversation = () => (process.env.CLAUDECODE ? claudeCode() : { missing: 'that is not supported on this host yet' });
+function conversation(confirm) {
+  if (process.env.CLAUDECODE) return claudeCode(confirm);
+  if ((process.env.ANTIGRAVITY_AGENT ?? process.env.ANTIGRAVITY_CONVERSATION_ID) !== undefined) return antigravity(confirm);
+  return { missing: 'xf cannot read the conversation on this host' };
+}
 
 // The transcript of this Claude Code session. One that cannot be found is a refusal, never a pass. Its
 // format is undocumented, so an entry of unknown shape is nobody's: that too ends in a refusal.
-function claudeCode() {
+function claudeCode(confirm) {
   const id = process.env.CLAUDE_CODE_SESSION_ID ?? '';
   const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
   const files = /^[\w-]+$/.test(id) && fs.existsSync(projects)
     ? fs.readdirSync(projects).map((project) => path.join(projects, project, `${id}.jsonl`)).filter((file) => fs.existsSync(file)) : [];
-  if (!files.length) fail('cannot find the transcript of this session, so nothing the human said can be checked. Ask them to start one that keeps it: Claude Code 2.1.132 or later, without CLAUDE_CODE_SKIP_PROMPT_HISTORY and without --no-session-persistence');
+  if (!files.length) fail(`cannot find the transcript of this session, so nothing the human said can be checked. Ask them to start one that keeps it: Claude Code 2.1.132 or later, without CLAUDE_CODE_SKIP_PROMPT_HISTORY and without --no-session-persistence. Or they answer in a terminal of their own: ${confirm}`);
   const talk = { said: [], shown: [], results: [], reports: [] };
   const calls = new Map();
   const agents = new Map();
@@ -339,6 +356,72 @@ function claudeCode() {
     if ((typed || queued) && human) talk.said.push({ at: entry.timestamp, text });
   }
   return talk;
+}
+
+// The transcript of this Antigravity conversation. It marks a prompt from `agy -p`, or from a parent agent,
+// as the human's, so a message counts only when the history of typed prompts has it too. Its format is
+// undocumented: a step of unknown shape is nobody's.
+function antigravity(confirm) {
+  const home = path.join(os.homedir(), '.gemini', 'antigravity-cli');
+  const id = process.env.ANTIGRAVITY_CONVERSATION_ID ?? '';
+  const lines = (...parts) => {
+    const file = path.join(home, ...parts);
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').map(parsed).filter(Boolean) : [];
+  };
+  const log = (name) => (/^[\w-]+$/.test(id) ? lines('brain', id, '.system_generated', 'logs', name) : []);
+  const briefs = log('transcript.jsonl').filter((step) => Number.isInteger(step.step_index) && Date.parse(step.created_at));
+  if (!briefs.length) fail(`cannot find the transcript of this Antigravity conversation in a form xf knows, so nothing the human said can be checked. They answer in a terminal of their own: ${confirm}`);
+  // The transcript cuts long steps short; its full version has them whole.
+  const nameOf = ({ step_index, type }) => `${step_index} ${type}`;
+  const full = new Map(log('transcript_full.jsonl').map((step) => [nameOf(step), step]));
+  const steps = briefs.map((brief) => ({ ...((brief.truncated_fields?.length && full.get(nameOf(brief))) || brief), time: Date.parse(brief.created_at) }));
+  const history = lines('history.jsonl').filter((entry) => entry.conversationId === id);
+  const talk = { said: [], shown: [], results: null, reports: [] };
+  const children = launchedIn(steps);
+  for (const { source, type, content, truncated_fields: cut, time } of steps) {
+    const text = String(content ?? '');
+    if (source === 'USER_EXPLICIT' && type === 'USER_INPUT') {
+      const [, sent = ''] = text.match(/^\s*<USER_REQUEST>([^]*?)<\/USER_REQUEST>/) ?? [];
+      const entry = history.find(({ display, timestamp }) => flat(display) === flat(sent) && Math.abs(timestamp - time) < 5000);
+      if (entry) talk.said.push({ at: new Date(Number(entry.timestamp)).toISOString(), text: sent.trim() });
+    }
+    // The time has whole seconds, and a reply may follow a command within the same one.
+    if (type === 'PLANNER_RESPONSE' && text) talk.shown.push({ at: new Date(time + 999).toISOString(), text });
+    if (source === 'SYSTEM' && type === 'SYSTEM_MESSAGE') {
+      const [, sender, report] = text.match(/\[Message\] .*?\bsender=(\S+).*?\bcontent=([^]*)/) ?? [];
+      // The output of a shell task is nobody's ruling, and a notice from the host counts only when it is whole.
+      if (!sender || /\/task-\d+$/.test(sender) || (sender === 'system' && cut?.length)) continue;
+      // An approval needs a known sender and the whole text, and starts the report. A child's HOLD needs neither.
+      const child = children.get(sender) ?? { role: 'xf-approver', started: new Date(time).toISOString(), unknown: true };
+      talk.reports.push({ ...child, cut: Boolean(cut?.length) && (!child.unknown || /Gate:/.test(report)), text: `${child.unknown || cut?.length ? '(not a ruling)\n' : ''}${report.replace(/\s*<\/SYSTEM_MESSAGE>\s*$/, '')}` });
+    }
+  }
+  return talk;
+}
+
+// The children that an Antigravity conversation launched, by id. A result names no call: the results of a turn
+// are the model's own steps after the calls, in the same order. A failed call leaves none, so a turn with
+// another number of them is not paired, and its children have no role.
+function launchedIn(steps) {
+  const children = new Map();
+  const value = (arg) => (typeof arg === 'string' ? parsed(arg) ?? arg : arg);
+  const turns = [];
+  for (const step of steps) {
+    if (step.type === 'PLANNER_RESPONSE') turns.push({ calls: Array.isArray(step.tool_calls) ? step.tool_calls : [], results: [] });
+    else if (step.source === 'MODEL') turns.at(-1)?.results.push(step);
+  }
+  for (const { calls, results } of turns.filter((turn) => turn.calls.length === turn.results.length))
+    calls.forEach((call, i) => {
+      const { content, time } = results[i];
+      const text = String(content);
+      if (call?.name !== 'invoke_subagent' || !/Created the following subagent/.test(text)) return;
+      const args = value(call.args);
+      const launches = [value(args?.Subagents) ?? args].flat();
+      const ids = [...text.matchAll(/"conversationId"\s*:\s*"([\w-]+)"/g)].map(([, child]) => child);
+      if (ids.length === launches.length)
+        launches.forEach((launch, k) => children.set(ids[k], { role: `${value(launch?.TypeName)} ${value(launch?.Role)}`, started: new Date(time).toISOString() }));
+    });
+  return children;
 }
 
 // ---------- answers ----------
@@ -392,11 +475,13 @@ function comment(results, { link, by, note }, since) {
 }
 
 // What xf-approver ruled on a gate since it opened. The ruling is the first lines of its report, in
-// a code fence or not; what follows may quote anything. A HOLD is final, so one counts wherever it stands.
+// a code fence or not; what follows may quote anything. A HOLD is final, so one counts wherever it stands,
+// and a report on this gate, or on none it still names, counts as one when the rest of it is lost.
 function ruled(reports, slug, gate) {
-  const texts = reports.filter(({ role, started }) => /xf-approver/.test(role) && started > gate.opened).map(({ text }) => text);
-  if (texts.some((text) => new RegExp(`Gate:\\W*${slug}\\W+${gate.id}\\W+Ruling:\\W*HOLD\\b`).test(text))) return { ruling: 'HOLD' };
-  const [, , , ruling, allow] = texts.map((text) => text.match(/^\s*(?:```\w*\n\s*)?Gate: (\S+) (G-\d+) *\n *Ruling: (APPROVE|REJECT) *(?:\n *Allow:(.*))?(?=\n|<\/result>|$)/) ?? [])
+  const theirs = reports.filter(({ role, started }) => /xf-approver/.test(role) && started > gate.opened);
+  const named = `Gate:\\W*${slug}\\W+${gate.id}\\b`;
+  if (theirs.some(({ text, cut }) => new RegExp(`${named}\\W+Ruling:\\W*HOLD\\b`).test(text) || (cut && (new RegExp(named).test(text) || !/Gate:\W*\S+\W+G-\d/.test(text))))) return { ruling: 'HOLD' };
+  const [, , , ruling, allow] = theirs.map(({ text }) => text.match(/^\s*(?:```\w*\n\s*)?Gate: (\S+) (G-\d+) *\n *Ruling: (APPROVE|REJECT) *(?:\n *Allow:(.*))?(?=\n|<\/result>|$)/) ?? [])
     .findLast(([, name, id]) => name === slug && id === gate.id) ?? [];
   return { ruling, allow };
 }
@@ -455,8 +540,14 @@ function cycle(tickets) {
   return null;
 }
 
+// The later of a time and the last time the human left, in any initiative: what they sent before they left
+// may be how they said that they are leaving.
+const sinceLeft = (root, time) => [time, ...slugs(root).flatMap((slug) => read(root, slug).aways.map((away) => away.from))].sort().at(-1);
 // The away that the human has not come back from. Its limits hold until they do.
 const gone = (state) => state.aways.find((away) => !away.ended);
+// The aways that limit an initiative: its own, or else those from every other, because the human is one person.
+const limiting = (root, state) => (gone(state) ? [state] : slugs(root).map((slug) => read(root, slug))).filter(gone).map((s) => ({ slug: s.slug, ...gone(s) }));
+const endFirst = (root, state, away) => (away.slug === state.slug ? '' : `. If they are back, they first end that away: ${confirmBy(root, away.slug)}`);
 // The delegation in force: what they left ends with their time, whether they are back or not.
 const awayNow = (state) => (gone(state)?.until > now() ? gone(state) : null);
 
@@ -476,46 +567,141 @@ function onlyHuman(state, gate, approving) {
 }
 const forProxy = (state) => state.gates.filter((g) => g.status === 'open' && !onlyHuman(state, g, true));
 
-// The human's answer to a gate, once it is proven as far as this host allows. What they sent before they
-// left does not count: it may be how they said that they are leaving.
+// The human's answer to a gate, once it is proven as far as this host allows.
 function byHuman(root, state, gate, { by, note, link }) {
-  const { missing, said, results } = conversation();
+  const confirm = confirmBy(root, state.slug);
+  const { missing, said, results } = conversation(confirm);
+  const [away] = missing ? limiting(root, state) : [];
+  if (away) fail(`${gate.id}: ${away.by} is away (${away.slug}), and ${missing}, so an answer given here closes nothing. They answer in a terminal of their own: ${confirm}${endFirst(root, state, away)}`);
   if (missing) return { by, checked: false };
-  const since = [gate.opened, ...slugs(root).flatMap((slug) => read(root, slug).aways.map((away) => away.from))].sort().at(-1);
+  const since = sinceLeft(root, gate.opened);
   const found = answer(said, note, since);
   if (found) return { by, checked: true, message: found.text, said: found.at };
   const when = `since the gate opened${since === gate.opened ? '' : ' and they left'}`;
-  if (!link) fail(`resolve ${gate.id} with the human's answer: --note "<their words>", whole sentences of a message they typed here ${when}. None yet: present the request in the chat, where a choice in AskUserQuestion does not count, and end your turn. Given in the tracker: fetch the comment, then add --link <its url>`);
+  if (!link) fail(`resolve ${gate.id} with the human's answer: --note "<their words>", whole sentences of a message they typed here ${when}. None yet: present the request in the chat, where a choice in AskUserQuestion does not count, and end your turn. Given in the tracker: fetch the comment, then add --link <its url>. On any host they can also answer in a terminal of their own: ${confirm}`);
+  if (!results) fail(`${gate.id}: xf cannot check a tracker answer on this host. The human confirms it here, or in a terminal of their own: ${confirm}`);
   // Who a gate was closed by is an account only when it was answered in the tracker; otherwise it is a name the orchestrator gave.
   const theirs = [...said.map(({ text }) => text), ...state.aways.map((away) => away.message),
     ...state.gates.filter((g) => g.checked && !g.proxy).flatMap((g) => [g.link && !g.said ? g.by : '', g.message ?? ''])];
   if (!theirs.some((text) => mentions(typedIn(text), by)))
-    fail(`${gate.id}: the human has not named the account ${by} here, in the answer to an earlier gate or in the one that began an away, so a comment from it is no answer. Ask them`);
+    fail(`${gate.id}: the human has not named the account ${by} here, in the answer to an earlier gate or in the one that began an away, so a comment from it is no answer. Ask them, or have them answer in a terminal of their own: ${confirm}`);
   const posted = comment(results, { link, by, note }, since)
-    ?? fail(`${gate.id}: no tracker record ${when} has this link, ${by} as its author and these words. Fetch the comment as JSON, in a call of its own, with gh or glab (issue, pr or mr view, or api on that issue or comment, without --jq or --template) or an MCP tool for issues, and pass the link as that prints it (on GitLab the issue's, fetched with its comments). A tracker that gives no such record: have the human confirm the answer here`);
+    ?? fail(`${gate.id}: no tracker record ${when} has this link, ${by} as its author and these words. Fetch the comment as JSON, in a call of its own, with gh or glab (issue, pr or mr view, or api on that issue or comment, without --jq or --template) or an MCP tool for issues, and pass the link as that prints it (on GitLab the issue's, fetched with its comments). A tracker that gives no such record: have the human confirm the answer here, or in a terminal of their own: ${confirm}`);
   return { by, checked: true, message: posted.body };
 }
 
 // What xf-approver ruled on a gate, and the actions that it and the human both allow.
-function byProxy(state, gate) {
-  const { missing, reports } = conversation();
-  if (missing) fail(`${gate.id}: a ruling must be checked against the conversation, and ${missing}. The gate waits for the human`);
+function byProxy(root, state, gate, file) {
+  const { missing, reports = file ? [reportIn(file)] : [] } = conversation(confirmBy(root, state.slug));
+  if (!missing && file) fail('--report is only for a host whose conversation xf cannot read: here it finds the report itself');
+  const [left] = missing && !awayNow(state) ? limiting(root, state) : [];
+  if (left) fail(`${gate.id}: no delegation is in force, and ${left.by} is not back (${left.slug}). They answer in a terminal of their own: ${confirmBy(root, state.slug)}${endFirst(root, state, left)}`);
+  // Terms that were agreed where rulings are checked did not leave the gates to an unchecked one.
+  if (missing && awayNow(state) && !awayNow(state).onTrust) fail(`${gate.id}: a ruling must be checked against the conversation, and ${missing}. The gate waits for the human`);
+  if (missing && !file) fail(`${gate.id}: ${onlyHuman(state, gate, false) ?? `${missing}, so save the report of xf-approver as it is and add --report <file>. The ruling is recorded as not checked`}`);
   const { ruling, allow = '' } = ruled(reports, state.slug, gate);
   // A HOLD that nobody recorded binds as well, but must not keep this one from being recorded.
   for (const g of state.gates) if (ruling !== 'HOLD' && g.status === 'open' && ruled(reports, state.slug, g).ruling === 'HOLD') g.held ??= 'its report was not recorded';
   const problem = onlyHuman(state, gate, ruling === 'APPROVE');
   if (problem) fail(`${gate.id}: ${problem}`);
-  if (!ruling) fail(`${gate.id}: no ruling by xf-approver since it opened. Dispatch that role with the request and the evidence, or a generic subagent with the role's body and xf-approver in the dispatch's description. Its report starts with the lines "Gate: ${state.slug} ${gate.id}" and "Ruling: ..."`);
+  if (!ruling) fail(`${gate.id}: no ruling by xf-approver since it opened. Dispatch that role with the request and the evidence, or a generic subagent with the role's body and xf-approver in the dispatch's description (in Antigravity: its Role). Its report starts with the lines "Gate: ${state.slug} ${gate.id}" and "Ruling: ..."`);
   const asked = gate.kind === 'launch' && ruling === 'APPROVE' ? list(allow.replaceAll('`', '')).filter((item) => item !== '-') : [];
   const odd = asked.find((item) => !MANDATE.includes(item));
   if (odd) fail(`${gate.id}: the approver's Allow line holds "${odd}", which is no mandate action. Have it report again with only these on that line: ${LEAVABLE.join(', ')}, or "-"`);
   const away = awayNow(state);
-  return { ruling, allows: away.allows.filter((action) => asked.includes(action)), signed: { by: `xf-approver for ${away.by}`, proxy: true, checked: true } };
+  return { ruling, allows: away.allows.filter((action) => asked.includes(action)), signed: { by: `xf-approver for ${away.by}`, proxy: true, checked: !missing } };
 }
 
-function setRisk(state, item, wanted) {
+// An approver's report that the orchestrator saved. The file's own time stands in for the dispatch's.
+function reportIn(file) {
+  try {
+    return { role: 'xf-approver', started: fs.statSync(file).mtime.toISOString(), text: fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') };
+  } catch (error) {
+    return fail(`cannot read the report: ${error.message}`);
+  }
+}
+
+// Closes a gate with an answer that was proven as far as it can be, and returns what to tell.
+function close(state, gate, { approved, allows, limits, ...answer }) {
+  Object.assign(gate, { status: approved ? 'approved' : 'rejected', link: null, ...answer, at: now() });
+  const lines = [`${gate.id}: ${gate.status} by ${gate.by} (${howSure(gate.checked)})`];
+  if (gate.kind === 'launch' && approved) {
+    state.mandate = { allows, ...limits, approvedBy: gate.by, approvedAt: gate.at, ...(gate.proxy && { until: gone(state).until }) };
+    lines.push(`mandate: ${allows.join(', ') || 'no outward action'}`, ...(gate.message ? [`given with: ${gate.message}`] : []));
+  }
+  if (state.status === 'waiting-human' && !state.gates.some((g) => g.status === 'open')) {
+    moveInitiative(state, launched(state) ? 'delivering' : 'shaping');
+    lines.push(`status: ${state.status}`);
+  }
+  const extra = gate.asks?.length && approved ? allows.filter((action) => !gate.asks.includes(action)) : [];
+  if (extra.length) lines.push(`more than the gate asked for: ${extra.join(', ')}`);
+  return lines.join('\n');
+}
+
+// Begins an away on the terms that were asked, and returns what to tell.
+function leave(state, answer) {
+  const { at, paragraph, ...terms } = state.terms;
+  const last = state.aways.at(-1);
+  if (last) last.ended ??= now();
+  if (state.mandate.until > now()) state.mandate.until = terms.until;
+  state.aways.push({ ...terms, ...answer, from: now(), ended: null });
+  state.terms = null;
+  return `${terms.by} is away until ${terms.until}, leaving ${terms.allows.join(', ') || 'no outward action'} (${howSure(answer.checked)})`;
+}
+
+// Text without control and formatting characters, which could hide or repaint what the human reads.
+const plain = (text) => text.replace(/[^\P{Cc}\n]|[^\P{Cf}\u200c\u200d]|[\u2028\u2029]/gu, ' ');
+
+// What waits for the human, as `xf confirm` shows it: the text, the answers it takes, and how one is recorded.
+function questions(state) {
+  const { allows: allowed, maxWriters, maxFixCycles } = state.mandate;
+  // Every further line of a text that an agent wrote is marked, so that it cannot pass for one of ours.
+  const quoted = (text) => String(text).replace(/\n/g, '\n  | ');
+  const held = (g) => (WHOLE.includes(g.kind) ? 'the whole initiative' : g.blocks.map((id) => (id === '*' ? 'every ticket' : quoted(`${id} ${state.tickets.find((t) => t.id === id)?.title ?? ''}`))).join('; ') || 'no ticket');
+  const away = gone(state);
+  const all = [
+    away && {
+      text: `${quoted(away.by)} is away until ${away.until}, leaving ${away.allows.join(', ') || 'no outward action'}. Are you back?`,
+      form: 'end away',
+      fits: /^end away$/i,
+      record: (s, { typed }) => {
+        Object.assign(gone(s), { ended: now(), back: { checked: 'terminal', message: typed } });
+        return `${away.by} is back (${howSure('terminal')})`;
+      },
+    },
+    ...state.gates.filter((g) => g.status === 'open').map((g) => ({
+      text: [
+        `${g.id} ${g.kind}: ${quoted(g.question)}`,
+        `Recommendation: ${quoted(g.recommend ?? 'none')}`,
+        `Holds: ${held(g)}`,
+        ...(g.held ? [`Held by the approver: ${quoted(g.held)}`] : []),
+        ...(g.kind === 'launch' ? [
+          'Tickets:',
+          ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.risk} risk)`),
+          `Actions asked for: ${g.asks?.join(', ') || 'none named'}`,
+          `Allowed now: ${allowed.join(', ') || 'none'}. What you allow replaces that list.`,
+          `Limits: ${maxWriters} writers at a time, ${maxFixCycles} fix cycles per ticket`,
+        ] : []),
+      ].join('\n'),
+      form: `approve ${g.id}" or "reject ${g.id}`,
+      fits: new RegExp(`^(?:approve|reject) ${literal(g.id)}(?![\\w-])[^?？؟]*$`, 'i'),
+      gate: g,
+      record: (s, { typed, by, allows }) => close(s, s.gates.find((x) => x.id === g.id), { approved: /^approve/i.test(typed), allows, limits: { maxWriters, maxFixCycles }, by, checked: 'terminal', note: typed, message: typed }),
+    })),
+    state.terms?.until > now() && {
+      text: `${quoted(state.terms.by)} wants to leave. The terms:\n  | ${quoted(state.terms.paragraph)}\nIf they are wrong, skip this and tell the agent what to correct.`,
+      form: 'start away',
+      fits: /^start away$/i,
+      record: (s, { typed }) => leave(s, { words: typed, message: typed, checked: 'terminal' }),
+    },
+  ];
+  return all.filter(Boolean).map((question) => ({ ...question, text: plain(`${state.slug}: ${quoted(state.title)}\n${question.text}`) }));
+}
+
+function setRisk(root, state, item, wanted) {
   const risk = oneOf(wanted, RISK, 'risk');
-  if (gone(state) && RISK.indexOf(risk) < RISK.indexOf(item.risk)) fail(`the risk stays ${item.risk}: nobody lowers one while the human is away. Once they are back: xf away end`);
+  const [away] = limiting(root, state);
+  if (away && RISK.indexOf(risk) < RISK.indexOf(item.risk)) fail(`the risk stays ${item.risk}: nobody lowers one while the human is away. Once they are back: xf away end --slug ${away.slug}`);
   item.risk = risk;
 }
 
@@ -577,12 +763,13 @@ function start(state, t) {
   t.started = now();
 }
 
-function moveTicket(state, t, to, opts) {
+function moveTicket(root, state, t, to, opts) {
   oneOf(to, Object.keys(MOVES), 'ticket status');
   if (t.status === 'accepted') fail(`${t.id} is accepted: use \`xf ticket reopen ${t.id} --note "..."\` if it turned out to be wrong`);
   if (!MOVES[t.status].includes(to)) fail(`${t.id} cannot go from ${t.status} to ${to} (allowed: ${MOVES[t.status].join(', ')})`);
   if (to === 'dropped' && !opts.note) fail('dropping a ticket needs --note "<why>"');
-  if (to === 'dropped' && gone(state)) fail(`nothing is dropped while the human is away: park it with xf ticket set ${t.id} blocked --note "<why>"`);
+  const [away] = to === 'dropped' ? limiting(root, state) : [];
+  if (away) fail(`nothing is dropped while the human is away: park it with xf ticket set ${t.id} blocked --note "<why>". Once they are back: xf away end --slug ${away.slug}`);
   if (to === 'in-progress') return start(state, t);
   if (to === 'in-review') t.reviews += 1;
   if (to === 'accepted') {
@@ -678,7 +865,7 @@ function awayReport(state) {
     '',
     ...state.aways.filter((away) => away.from >= from).map((away) => `${away.by}, ${away.from} to ${away.ended ?? away.until}, leaving ${away.allows.join(', ') || 'no outward action'}: "${away.message}"`),
     ...section('Waiting for you', state.gates.filter((g) => g.status === 'open').map((g) => `${g.id} ${g.kind}: ${g.question}${g.recommend ? ` Recommendation: ${g.recommend}` : ''}${g.held ? ` Held by the approver: ${g.held}` : ''}`)),
-    ...section('Gates closed', state.gates.filter((g) => since(g.at)).map((g) => `${g.id} ${g.kind}: ${g.question} ${g.status} by ${g.by}: ${g.note}`)),
+    ...section('Gates closed', state.gates.filter((g) => since(g.at)).map((g) => `${g.id} ${g.kind}: ${g.question} ${g.status} by ${g.by}${g.checked ? '' : ' (not checked)'}: ${g.note}`)),
     ...section('Decided by the orchestrator', state.decisions.filter((d) => since(d.at)).map((d) => `${d.decision}: ${d.why}`)),
     ...section('Tickets', [...tickets('accepted', 'accepted'), ...tickets('blocked', 'parked'), ...tickets('dropped', 'dropped')]),
   ].join('\n');
@@ -721,7 +908,7 @@ const commands = {
     update(root, slug, (s) => {
       if (opts.title) s.title = opts.title;
       if (opts.track) s.track = oneOf(opts.track, TRACK, 'track');
-      if (opts.risk) setRisk(s, s, opts.risk);
+      if (opts.risk) setRisk(root, s, s, opts.risk);
       if (opts.tracker) s.tracker = opts.tracker;
       if (opts.parent) s.parent = opts.parent;
       if (opts.next) s.next = opts.next;
@@ -761,14 +948,14 @@ const commands = {
       if (action === 'add' || action === 'edit') {
         if (opts.title) t.title = opts.title;
         if (opts.type) t.type = oneOf(opts.type, TICKET_TYPE, 'ticket type');
-        if (opts.risk) setRisk(s, t, opts.risk);
+        if (opts.risk) setRisk(root, s, t, opts.risk);
         if (opts.deps !== undefined) t.deps = list(opts.deps);
         if (opts.files !== undefined) t.files = list(opts.files);
         if (t.deps.includes(id)) fail(`${id} cannot depend on itself`);
         const loop = cycle(s.tickets);
         if (loop) fail(`dependency cycle: ${loop.join(' -> ')}`);
       }
-      if (action === 'set') moveTicket(s, t, to, opts);
+      if (action === 'set') moveTicket(root, s, t, to, opts);
       if (action === 'reopen') {
         if (t.status !== 'accepted') fail(`${id} is not accepted`);
         if (!opts.note) fail('reopening needs --note "<what was wrong>"');
@@ -778,7 +965,7 @@ const commands = {
       if (opts.branch) t.branch = opts.branch;
       if (opts.note) t.notes.push({ at: now(), text: opts.note });
       // While the human is away a new ticket, or new files, is no fresh start: it takes over from the open ones on its files.
-      const from = gone(s) && (action === 'add' || (action === 'edit' && opts.files !== undefined)) ? s.tickets.filter((x) => x !== t && !SETTLED.includes(x.status) && overlap(x, t)) : [];
+      const from = limiting(root, s).length && (action === 'add' || (action === 'edit' && opts.files !== undefined)) ? s.tickets.filter((x) => x !== t && !SETTLED.includes(x.status) && overlap(x, t)) : [];
       t.risk = RISK.findLast((risk) => from.some((x) => x.risk === risk) || t.risk === risk) ?? t.risk;
       t.reviews = Math.max(t.reviews, ...from.map((x) => x.reviews));
       for (const g of s.gates) if (g.status === 'open' && !holds(g, id) && from.some((x) => holds(g, x.id))) g.blocks.push(id);
@@ -820,10 +1007,12 @@ const commands = {
         if (whole && s.gates.some((g) => g.kind === target && g.status === 'open')) fail(`a ${target} gate is already open`);
         const problems = target === 'launch' ? planProblems(s) : target === 'ship' ? [...(launched(s) ? [] : ['the ship gate follows an approved launch gate']), ...unsettled(s)] : [];
         if (problems.length) fail(problems.join('; '));
-        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: opts.question, recommend: opts.recommend ?? null, blocks, status: 'open', opened: now(), by: null, at: null, note: null };
+        if (opts.allow !== undefined && target !== 'launch') fail('--allow names the actions a launch gate asks for: to widen the mandate, open another launch gate');
+        const asks = list(opts.allow).map((name) => oneOf(name, MANDATE, 'mandate action'));
+        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: opts.question, recommend: opts.recommend ?? null, blocks, ...(target === 'launch' && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
         s.gates.push(gate);
         if (whole) moveInitiative(s, 'waiting-human');
-        return say(whole ? `${gate.id}\nstatus: ${s.status}` : gate.id);
+        return say(whole ? `${gate.id}\nstatus: ${s.status}\nThe human answers here, or in a terminal of their own: ${confirmBy(root, slug)}` : gate.id);
       }
       if (action !== 'resolve') fail('usage: xf gate open <kind> ... | xf gate resolve <id> --approved|--rejected --by <human> --note "<their words>"');
       const gate = s.gates.find((g) => g.id === target) ?? fail(`no gate "${target}"`);
@@ -833,37 +1022,29 @@ const commands = {
       const decided = ['by', 'link', 'approved', 'rejected', 'allow', 'max-writers', 'max-fix-cycles'].filter((name) => opts[name] !== undefined);
       if (opts.proxy && decided.length) fail(`--${decided[0]} does not go with --proxy: xf reads the ruling in the approver's report. Pass only --note "<why>"`);
       if (!opts.proxy && Boolean(opts.approved) === Boolean(opts.rejected)) fail('pass exactly one of --approved or --rejected');
+      if (opts.report && !opts.proxy) fail('--report holds what an approver ruled: it goes with --proxy xf-approver');
       const mandateOpt = decided.find((name) => /^(allow|max-)/.test(name));
       if (mandateOpt && !(gate.kind === 'launch' && opts.approved)) fail(`--${mandateOpt} sets the mandate, which only an approved launch gate does: to widen it, open another launch gate`);
-      const { ruling, allows, signed } = opts.proxy ? byProxy(s, gate)
+      const { ruling, allows, signed } = opts.proxy ? byProxy(root, s, gate, opts.report)
         : { ruling: opts.approved ? 'APPROVE' : 'REJECT', allows: list(opts.allow).map((name) => oneOf(name, MANDATE, 'mandate action')), signed: byHuman(root, s, gate, opts) };
       if (ruling === 'HOLD') {
         gate.held = opts.note;
         return say(`${gate.id}: held for the human`);
       }
-      Object.assign(gate, { status: ruling === 'APPROVE' ? 'approved' : 'rejected', ...signed, at: now(), note: opts.note, link: opts.link ?? null });
-      const lines = [`${gate.id}: ${gate.status} by ${gate.by} (${howSure(gate.checked)})`];
-      if (gate.kind === 'launch' && gate.status === 'approved') {
-        const limit = (value, fallback) => (value === undefined ? fallback : Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : fail('limits must be positive integers'));
-        s.mandate = { allows, maxWriters: limit(opts['max-writers'], s.mandate.maxWriters), maxFixCycles: limit(opts['max-fix-cycles'], s.mandate.maxFixCycles), approvedBy: gate.by, approvedAt: gate.at, ...(gate.proxy && { until: gone(s).until }) };
-        lines.push(`mandate: ${allows.join(', ') || 'no outward action'}`, ...(gate.message ? [`given with: ${gate.message}`] : []));
-      }
-      if (s.status === 'waiting-human' && !s.gates.some((g) => g.status === 'open')) {
-        moveInitiative(s, launched(s) ? 'delivering' : 'shaping');
-        lines.push(`status: ${s.status}`);
-      }
-      say(lines.join('\n'));
+      const limit = (name, current) => (opts[name] === undefined ? current : Number.isInteger(Number(opts[name])) && Number(opts[name]) > 0 ? Number(opts[name]) : fail('limits must be positive integers'));
+      const limits = { maxWriters: limit('max-writers', s.mandate.maxWriters), maxFixCycles: limit('max-fix-cycles', s.mandate.maxFixCycles) };
+      say(close(s, gate, { approved: ruling === 'APPROVE', allows, limits, ...signed, note: opts.note, link: opts.link ?? null }));
     });
   },
 
   can({ root, slug, pos }) {
     const action = oneOf(pos[0], MANDATE, 'action');
     const s = read(root, slug);
-    const away = gone(s);
+    const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
     if (s.mandate.until && s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: open a launch gate for the human to answer (xf gate open launch --question "...")`);
     if (!s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: raise an outward gate (xf gate open outward --question "...")`);
-    if (away && !(awayNow(s) && away.allows.includes(action)))
-      fail(`${away.by} is ${awayNow(s) ? `away and did not leave ${action}` : `not back, and what they left ended ${away.until}`}: ${action} waits for them. Once they are back: xf away end`);
+    if (away)
+      fail(`${away.by} is ${away.until > now() ? `away and did not leave ${action}` : `not back, and what they left ended ${away.until}`}: ${action} waits for them. Once they are back: xf away end --slug ${away.slug}`);
     say(`yes: the mandate allows ${action}`);
   },
 
@@ -879,13 +1060,14 @@ const commands = {
         return;
       }
       if (action === 'end' && !gone(s)) fail('nobody is away');
-      const { missing, said, shown } = conversation();
+      const confirm = confirmBy(root, slug);
+      const { missing, said, shown } = conversation(confirm);
       if (action === 'end') {
-        if (!missing && !said.some(({ at }) => at > last.from)) fail(`${last.by} has sent no message here since they left, so the away goes on: finish what it allows, then wait for them`);
+        if (missing) fail(`${missing}, so only ${last.by} can say that they are back, in a terminal of their own: ${confirm}`);
+        if (!said.some(({ at }) => at > last.from)) fail(`${last.by} has sent no message here since they left, so the away goes on: finish what it allows, then wait for them. They can also end it in a terminal of their own: ${confirm}`);
         last.ended = now();
-        return say(`${last.by} is back (${howSure(!missing)}): xf away report`);
+        return say(`${last.by} is back (${howSure(true)}): xf away report`);
       }
-      if (missing) fail(`leaving must be checked against the conversation, and ${missing}: every gate waits for the human`);
       if (action === 'ask') {
         if (!opts.by || !opts.until) fail('usage: xf away ask --by <human> --until <ISO date or time> [--allow <actions>]');
         const until = new Date(/^\d{4}-\d\d-\d\d/.test(opts.until) ? opts.until : NaN);
@@ -894,26 +1076,70 @@ const commands = {
         // Before the launch there is no mandate to exceed: the launch gate sets it, within these terms.
         const lacking = launched(s) ? allows.filter((name) => !s.mandate.allows.includes(name) || s.mandate.until <= now()) : [];
         if (lacking.length) fail(`the mandate lacks ${lacking.join(', ')}, and leaving does not widen it. Have the human answer a launch gate for that first, then ask again: xf gate open launch --question "Extend the mandate with ${lacking.join(', ')}?"`);
-        const paragraph = `You are away until ${until.toUTCString()}. Until then a second agent, the approver, answers ${PROXY_KIND.join(', ')} questions for you, and the work may go as far as this: ${allows.join(', ') || 'no outward action'}. Nothing is merged, and every other decision waits for you. Is that right? Please answer in your own words, and correct what is not.`;
-        s.terms = { by: opts.by, until: until.toISOString(), allows, paragraph, at: now() };
-        return say(paragraph);
+        const paragraph = `You are away until ${until.toUTCString()}. Until then a second agent, the approver, answers ${PROXY_KIND.join(', ')} questions for you, and the work may go as far as this: ${allows.join(', ') || 'no outward action'}. Nothing is merged, and every other decision waits for you. ${missing
+          ? 'On this agent xf cannot prove that a separate approver decided: it records what I report to it, marked as not checked. Is that right? If so, begin it with the command below, in a terminal of your own. If not, tell me what to correct.'
+          : 'Is that right? Please answer in your own words, and correct what is not.'}`;
+        s.terms = { by: opts.by, until: until.toISOString(), allows, ...(missing && { onTrust: true }), paragraph, at: now() };
+        return say(missing ? `${paragraph}\n\n${confirm}` : paragraph);
       }
+      if (missing) fail(`${missing}, so only the human can begin an away, in a terminal of their own: ${confirm}`);
       if (!opts.note || opts.by || opts.until || opts.allow) fail('usage: xf away start --note "<their words>". The terms are those of the last xf away ask');
       if (!(s.terms?.until > now())) fail('there are no terms for the human to answer: xf away ask prints them');
-      const { at: asked, paragraph, ...terms } = s.terms;
+      const { at: asked, paragraph } = s.terms;
       // A quoted or bold paragraph is still the paragraph.
       const bare = (text) => flat(text.replace(/[>*_`]/g, ''));
       const seen = shown.find(({ at, text }) => at > asked && bare(text).includes(bare(paragraph)))
         ?? fail('the human has not been shown the terms: send them the paragraph that xf away ask printed, word for word, and end your turn. A translation may follow it and does not replace it');
       const spent = slugs(root).map((slug) => read(root, slug)).flatMap((other) => [...other.gates, ...other.aways].map((x) => x.said));
-      const found = answer(said.filter(({ at }) => !spent.includes(at)), opts.note, seen.at)
-        ?? fail('only the human hands over their gates: --note "<their words>", whole sentences of a message they typed after you showed them the terms and that answered nothing else');
-      if (last) last.ended ??= now();
-      if (s.mandate.until > now()) s.mandate.until = terms.until;
-      s.aways.push({ ...terms, words: opts.note, message: found.text, said: found.at, from: now(), ended: null });
-      s.terms = null;
-      say(`${terms.by} is away until ${terms.until}, leaving ${terms.allows.join(', ') || 'no outward action'} (${howSure(true)})`);
+      const since = sinceLeft(root, seen.at);
+      const found = answer(said.filter(({ at }) => !spent.includes(at)), opts.note, since)
+        ?? fail(`only the human hands over their gates: --note "<their words>", whole sentences of a message they typed after you showed them the terms${since === seen.at ? '' : ' and they left'}, and that answered nothing else`);
+      say(leave(s, { words: opts.note, message: found.text, said: found.at, checked: true }));
     });
+  },
+
+  // The human's own command: it needs a terminal, and no option or variable gets round that.
+  async confirm({ root, slug }) {
+    const agent = AGENT_SHELL.find((name) => process.env[name] !== undefined);
+    if (agent || !isatty(0) || !isatty(1))
+      fail(`confirm is for the human, in a terminal that no agent started, and ${agent ? `${agent} is set here` : 'this is no terminal'}. Ask them to open one outside the agent and the editor, and to run: ${confirmBy(root, slug)}`);
+    const io = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const closed = new Promise((_, reject) => io.once('close', () => reject(new XfError('stopped: only what was confirmed before is recorded'))));
+    closed.catch(() => {});
+    // What they typed, once it fits; empty when they skip.
+    const ask = async (prompt, fits) => {
+      for (;;) {
+        const typed = plain(await Promise.race([io.question(prompt).catch(() => closed), closed])).trim();
+        if (!typed || fits.test(typed)) return typed;
+        say('That does not fit, so nothing is recorded.');
+      }
+    };
+    const action = `(?:${MANDATE.join('|')})`;
+    const skipped = new Set();
+    let by;
+    for (;;) {
+      const question = questions(read(root, slug)).find(({ text }) => !skipped.has(text));
+      if (!question) break;
+      const { text, form, fits, gate, record } = question;
+      say(`\n${text}`);
+      let typed = await ask(`Type "${form}", or press Enter to skip: `, fits);
+      let allows = [];
+      if (typed && gate?.kind === 'launch' && /^approve/i.test(typed)) {
+        const allowed = await ask(`Which actions do you allow? Type "allow" and any of ${MANDATE.join(', ')}, with commas between them, or "allow none": `, new RegExp(`^allow (?:none|${action}(?:\\s*,\\s*${action})*)$`));
+        allows = list(allowed.slice('allow '.length)).filter((name) => name !== 'none');
+        typed = allowed && `${typed}\n${allowed}`;
+      }
+      if (typed && gate) by ||= await ask('Your name, for the record: ', /./);
+      if (!typed || (gate && !by)) {
+        skipped.add(text);
+        say('Skipped: nothing is recorded.');
+        continue;
+      }
+      // The state may have moved while they read: only what they were shown is recorded.
+      update(root, slug, (s) => say(questions(s).some((now) => now.text === text) ? plain(record(s, { typed, by, allows })) : 'This has changed since it was shown, so nothing is recorded.'));
+    }
+    io.close();
+    say('\nNothing else waits here for an answer. Tell the agent to go on.');
   },
 
   decide({ root, slug, pos, opts }) {
@@ -1031,7 +1257,7 @@ const commands = {
         const print = JSON.stringify([s.status, s.aways.length, s.tickets.map((t) => [t.id, t.status, t.reviews, t.evidence.length]), s.gates.map((g) => g.status)]);
         if ((continued || ask.length) && fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === print) continue;
         put(root, [slug, '.guard.json'], print);
-        const reason = ask.length ? `XtremeFlow: the human is away and left their gates to an approver. Send ${ask.map((g) => `${g.id} (${g.kind})`).join(', ')} to the role agent xf-approver, then record its ruling: node "${SELF}" gate resolve <id> --proxy xf-approver --note "<why>".` : [
+        const reason = ask.length ? `XtremeFlow: the human is away and left their gates to an approver. Send ${ask.map((g) => `${g.id} (${g.kind})`).join(', ')} to the role agent xf-approver, then record its ruling: node "${SELF}" gate resolve <id> --proxy xf-approver --note "<why>"${gone(s).onTrust ? ' --report <file with its report>' : ''}.` : [
           `XtremeFlow: "${s.title}" is still delivering (${count(s, 'accepted')}/${s.tickets.filter((t) => t.status !== 'dropped').length} tickets accepted). Keep the loop running.`,
           start.length ? `Start now: ${start.map((t) => t.id).join(', ')}.` : '',
           moving.length ? `In flight: ${moving.map((t) => `${t.id} (${t.status})`).join(', ')}.` : '',
@@ -1059,8 +1285,10 @@ const commands = {
       const readsAnother = !folder.test(cwd) && /^\s*(cat|head|tail|jq|grep|wc)\s[^;&|<>`$\n]*$/.test(command) && !/\.xtremeflow\S*state\.json/i.test(command);
       if (ours(file_path)) return decide('ask', 'this file holds your approvals; only xf writes it.');
       if (ours(`${cwd} ${command}`) && !readsAnother) return decide('deny', 'read the state with xf status --json; only xf writes it.');
-      if (/(?<!\$|\$\{)\b(CLAUDECODE|CLAUDE_CODE_SESSION_ID|CLAUDE_CONFIG_DIR|CLAUDE_CODE_SKIP_PROMPT_HISTORY)\b|\benv\s+-i?\s/.test(command) && /\b(gate|away)\b/.test(command))
-        return decide('deny', 'these variables tell xf where the conversation is: run the command without changing them.');
+      const names = `\\b(?:${WHERE.join('|')})\\b`;
+      const changes = new RegExp(`(?<!\\$|\\$\\{)${names}["'\\]]*\\s*=(?!=)|\\b(?:unset|env|export|delete|set\\s+-\\w+)\\s(?:\\\\\\n|[^;&|\\n])*${names}|\\benv\\s+-i?\\s`);
+      if (changes.test(command) && /\b(gate|away|confirm)\b/.test(command))
+        return decide('deny', 'these variables tell xf where it runs and where the conversation is: run the command without changing them.');
     } catch {
       // Like the guard, never break the host.
     }

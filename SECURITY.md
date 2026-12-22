@@ -8,7 +8,7 @@ Please report a vulnerability privately through GitHub: the **Report a vulnerabi
 
 XtremeFlow is instructions plus three small Node.js scripts with no dependencies. It makes no network calls and collects nothing.
 
-- `xf.mjs` reads and writes `.xtremeflow/` in your repository and executes nothing, so allowing it in your agent's permission settings cannot run a command. It writes through no symbolic link. It does record approvals (`xf gate resolve`, `xf away start`): the next section says how far those are checked.
+- `xf.mjs` reads and writes `.xtremeflow/` in your repository and executes nothing, so allowing it in your agent's permission settings cannot run a command. It writes through no symbolic link. It does record approvals (`xf gate resolve`, `xf away start`, `xf confirm`): the next section says how far those are checked.
 - `xf-run.mjs` executes the command it is given, exactly as given, and stores the output in `.xtremeflow/<slug>/evidence/`. Allowing it is the same as allowing every command, so leave it to your agent's normal permission checks.
 - `activate.mjs` writes to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and, with `--host`, to the agent and hook folders of the hosts you name. `--dry-run` shows the changes first, and `--remove` undoes them.
 - The hooks run `xf context` when a session starts and `xf guard` when the agent tries to stop. On Claude Code, `xf sign` also runs before shell commands and file edits. It writes nothing. Set `XTREMEFLOW_GUARD=off` to disable the guard.
@@ -21,15 +21,15 @@ On Claude Code, `xf` reads the transcript of the running session before it recor
 - a comment or a review in your tracker, when `gh`, `glab` or an MCP tool read it, unfiltered, from an issue or a pull request: the link, an author whose login is the account named, the words, and a date that is late enough in the same way. You must have named that account in the session, in the answer to an earlier gate or in the one that began an away, or have answered an earlier gate from it in the tracker. Text that XtremeFlow posted carries a marker and never counts;
 - while you are away, a ruling in the first lines of a report from an approver agent that was dispatched after the gate opened. `xf` applies that ruling itself. Once an approver has held a gate, no later ruling closes it, nor another gate of the same kind on the same tickets.
 
-An away starts only after the terms were written to you in the session and you typed an answer to them. It ends only after you have sent another message. Until then its limits hold, even when the time you named has passed.
+An away starts only after the terms were written to you in the session and you typed an answer to them. It ends only after you have sent another message. Until then its limits hold in every initiative of the repository, even when the time you named has passed. A linked git worktree outside `.xtremeflow/worktrees/` has a state of its own, so an away does not bind there.
 
 **`xf` checks that the words were said, not that they mean what was recorded.** "You may commit, but don't merge" contains whole sentences that could be filed under the wrong permissions, and `xf` cannot tell. That is why it stores the whole message with each gate, prints it when a launch is approved, and wants the terms shown to you before you leave. Read what you are shown.
 
-The hook refuses shell commands that name the state file or change the variables `xf` finds the transcript by, and asks you before an edit to the state file. It is a convenience and can fail open: when a hook crashes or times out, Claude Code runs the command anyway.
+The hook refuses shell commands that name the state file or change the variables by which `xf` knows the agent it runs in and finds the transcript, and asks you before an edit to the state file. It is a convenience and can fail open: when a hook crashes or times out, Claude Code runs the command anyway.
 
 All this catches an agent that drifts: one that approves its own plan, takes another agent's report for your answer, or quotes half a sentence. It is not a sandbox. It does not stop an agent that sets out to get around it:
 
-- An agent with a shell can write the state file from a script, change the transcript, or run `xf` without the variable that marks a Claude Code session. An approval given that way is recorded as not checked.
+- An agent with a shell can write the state file from a script, change the transcript, or run `xf` without the variables that mark an agent's session. An approval given that way is recorded as not checked, unless the agent also makes a terminal of its own and types into `xf confirm`. Then it is recorded as yours.
 - It can start a second Claude Code session and write the prompt itself. That prompt then counts as yours.
 - A comment it posts with your token carries your name. When it leaves out the marker, `xf` cannot tell it from yours.
 - `xf` believes what an MCP server returned from a tool that is named like one for issues, comments or reviews. A server that returns other people's data in the shape of a comment could pass for a tracker.
@@ -37,7 +37,15 @@ All this catches an agent that drifts: one that approves its own plan, takes ano
 - The words with which you say that you are leaving can still close a gate when they are recorded before the away starts. No code can tell.
 - The approver is another model with a shell, instructed not to change anything, and the agent it judges writes its instructions. It is a second opinion, not a control you can rely on alone.
 
-Other agents are not supported here yet. There `xf` takes your answer on trust, refuses to let anybody decide for you, and records in each gate's `checked` field that nothing was checked. If you want the permission prompt to be your signature there, leave `xf gate resolve` out of the allow rule.
+### On other agents
+
+Tests cover all of this section. Live, one unattended away has been run on OpenCode, begun with `xf confirm`. Antigravity and the others have not been run live.
+
+- **`xf confirm`, on every agent.** You run it in a terminal of your own and type each answer. It refuses without a terminal, and in a shell that carries a variable by which Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Copilot or Cursor mark theirs. There is no option that gets round that. It shows the initiative, the question and, for a launch, the tickets, and records an answer only when they are still what it showed. An agent that does not set its variable is not recognised.
+- **Antigravity.** `xf` reads the conversation's transcript and the history of prompts you typed, and an answer must be in both. The transcript alone does not tell you from `agy -p`. Neither format is documented, and one `xf` does not know is a refusal. Text you pasted counts as typed there, because the history does not mark it. Tracker comments are not read.
+- **All others.** `xf` takes your answer on the agent's word and records in the gate's `checked` field that nothing was checked. While you are away it takes none: only `xf confirm` begins an away, ends it or answers a gate for you. An approver's ruling comes from a file that the agent writes. `xf` cannot tell whether an approver wrote it, says so in the terms before you leave, and marks the ruling in the report you get.
+
+If you want the permission prompt to be your signature there, leave `xf gate resolve` out of the allow rule.
 
 The protections that hold against an agent that misbehaves are outside this skill: branch protection, required reviews, a token that reaches one repository and expires, and a sandbox with limited network access. Put those in place before you leave an agent running on its own.
 
