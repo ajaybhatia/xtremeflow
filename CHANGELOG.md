@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 - 2026-12-22
+
+Security release. Please update.
+
+- **`xf` no longer writes through symbolic links or outside `.xtremeflow/`.** In 1.0.0 a repository that came with its own `.xtremeflow/` folder could make the stop hook overwrite any file you can write. If that file was a shell start-up file, this could run a command of the repository's choosing.
+- If you linked `.xtremeflow` to another place yourself, `xf` now refuses to write there. Use a real folder.
+- Delete any `.xtremeflow/` folder that came with a repository before an agent works in it: `xf` still reads the state in it.
+
 ## 1.0.0 - 2026-12-14
 
 First release.
