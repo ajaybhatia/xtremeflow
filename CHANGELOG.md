@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-22
 
-- **Away mode.** `xf away ask` puts the terms to you: until when, and which actions you leave. Your answer to them starts the away. A new role agent, `xf-approver`, then rules on launch, scope, design and quality gates, and `xf` applies the ruling it finds in the report. Everything else waits for you, merges included. The limits hold in every initiative of the repository until you write again, and `xf away report` shows what happened. The guide is `references/away.md`. It is fully checked on Claude Code.
+- **Away mode.** `xf away ask` puts the terms to you: until when, and which actions you leave. Your answer to them starts the away. A new role agent, `xf-approver`, then rules on launch, scope, design and quality gates, and `xf` applies the ruling it finds in the report. Everything else waits for you, merges included. The limits hold in every initiative of the repository until you write again, and `xf away report` shows what happened. The guide is `references/away.md`. It is fully checked on Claude Code, where one small unattended run has been done.
 - **Approvals are checked by `xf` itself.** On Claude Code it finds the session's transcript and looks your answer up, with or without the hook and however the command is written. In 1.0.0 any `--link`, a flag before the gate id, or a report from a background agent could close a gate. A quote must now be whole sentences you typed, in any script. Pasted text does not count, nor does anything from before you last left. Messages you send while the agent works count. Each gate records whether it was checked, and the whole message it was answered with.
 - **`xf confirm`: answer for yourself, on any agent.** You run it in a terminal outside the agent. It shows each open gate, a launch with its tickets, and the terms of an away, and you type the answer. It refuses to run in an agent's shell, seen live in Claude Code and OpenCode.
 - **Checked approvals and away mode on Antigravity.** `xf` finds your answer in the conversation and in the history of typed prompts, and the approver's report among the messages. Built and tested, not yet run live.
@@ -11,7 +11,7 @@
 - The role agents generated for Antigravity may use `send_message`, the only way their report reaches the orchestrator.
 - **A tracker comment or review is read as a record**: its link, its author's account, its words and its date, from an issue or a pull request and nowhere else. Output filtered with `--jq` or `--template` is refused. A resumed session accepts the account you named at an earlier gate or when you left. Text that XtremeFlow posts carries a marker and answers nothing.
 - **A finding is waived only at a `security` or `quality` gate opened after that reviewer's latest one.** In 1.0.0 any earlier approval that held the ticket would do.
-- **State that git tracks is refused.** A repository could ship a `.xtremeflow/` folder with approvals already in it.
+- **State that git tracks is refused.** A repository could ship a `.xtremeflow/` folder with approvals already in it. If yours is tracked on purpose, take it out first: `git rm -r --cached .xtremeflow`.
 - The hooks no longer miss input that reaches them late. They used to let everything through when that happened.
 - `activate.mjs` writes and deletes nothing through a link that leads out of the repository or into `.git`. It stops before the first change and names the path. A `CLAUDE.md` that links to `AGENTS.md` no longer replaces its content with an import of itself.
 - `xf` reads no state through a symbolic link, and its messages no longer show a piece of a state file it cannot parse.
