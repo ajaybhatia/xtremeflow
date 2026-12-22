@@ -93,7 +93,7 @@ xf gate resolve <id> --approved --by <name> --allow <the actions they approved> 
 
 Opening the gate sets the state to `waiting-human` and **ends your turn**: present the package and wait for the human's reply. The approval sets the state to `delivering`; a rejection returns it to `shaping`.
 
-The request that started the work is not the approval. It asked for an outcome; the launch gate approves your plan and your mandate, which the human has not seen yet. Resolve the gate only with an answer the human gave after you presented the package: `--by` names them and `--note` quotes them. On Claude Code a hook refuses a resolution whose note does not quote words the human sent after the gate opened.
+The request that started the work is not the approval. It asked for an outcome; the launch gate approves your plan and your mandate, which the human has not seen yet. Resolve the gate only with an answer the human gave after you presented the package: `--by` names them and `--note` quotes them. On Claude Code `xf` looks the quote up in the conversation and refuses one the human did not send after the gate opened (`references/hosts.md`, Checking an answer). It cannot tell what the words mean: record exactly what the whole message allows.
 
 The mandate covers this initiative and exactly the actions listed. `xf can <action>` answers whether an action is covered; anything else outward needs its own gate. What the request already said about outward actions ("and open a PR") goes into the mandate you propose.
 
@@ -156,6 +156,8 @@ xf gate open <kind> --question "<the decision>" --recommend "<your recommendatio
 
 A gate holds its tickets both ways: they neither start nor get accepted until the human answers. Keep delivering every ticket it does not hold. When nothing else can move, `xf set-status waiting-human` and present the request (`assets/templates/approval-request.md`). Resolving the last open gate sets the state back to `delivering`. Silence is not approval. `references/gates.md` covers the authority matrix, approvals given through the tracker, and what to do after each answer.
 
+**Away.** A human who leaves can hand some of their gates to an approver until a time they name. It begins only when they say so in their own words, never from silence or from the request. Then read `references/away.md` before you do anything else: `xf-approver` rules on `launch`, `scope`, `design` and `quality` gates within what they left, every other kind waits for them, nothing is merged, and the loop goes on with what is not held.
+
 ## Rules that always hold
 
 - **Evidence.** Report what ran and what it returned. State failures and unverified items as plainly as successes.
@@ -181,7 +183,7 @@ A gate holds its tickets both ways: they neither start nor get accepted until th
   worktrees/          one working tree per ticket in flight
 ```
 
-The folder is local and git-ignored. Durable documents are published where the team keeps them: the PRD on the tracking issue, ADRs in the repository's ADR folder.
+The folder is local and git-ignored. When git tracks it, its approvals came with the repository and `xf` refuses to work: tell the human, and let them decide what to delete. Durable documents are published where the team keeps them: the PRD on the tracking issue, ADRs in the repository's ADR folder.
 
 ## Reference map
 
@@ -196,6 +198,7 @@ The folder is local and git-ignored. Durable documents are published where the t
 | `references/hosts.md` | What this host can do, and activation |
 | `references/trackers.md` | Reading and writing tickets and pull requests |
 | `references/gates.md` | Raising or resolving a gate |
+| `references/away.md` | The human says they are leaving, `xf status` shows an `away:` line, or they are back |
 | `references/craft.md` | Before writing or reviewing code |
 | `references/verification.md` | Tests, QA and E2E, and the evidence each ticket type owes |
 | `references/review.md` | Reviewing a diff, or ruling on a review |

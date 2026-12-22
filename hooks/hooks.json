@@ -1,5 +1,5 @@
 {
-  "description": "Loads XtremeFlow at session start, surfaces unfinished work, and keeps the delivery loop running until a gate or the end, and refuses a gate resolution that does not quote the human's answer.",
+  "description": "Loads XtremeFlow at session start, surfaces unfinished work, keeps the delivery loop running until a gate or the end, and keeps shell commands and edits off the state that holds the human's approvals.",
   "hooks": {
     "SessionStart": [
       {

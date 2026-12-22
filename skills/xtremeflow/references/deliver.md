@@ -1,6 +1,6 @@
 # Deliver: the autonomous loop
 
-The Launch gate is approved and the state says `delivering`. From here to the Ship gate you work without asking. Every outward action is checked against the mandate first: `xf can <action>`. A no is answered by an `outward` gate, whose approval covers that one action (`references/gates.md`, The mandate).
+The Launch gate is approved and the state says `delivering`. From here to the Ship gate you work without asking. Every outward action is checked against the mandate first: `xf can <action>`. A no is answered by an `outward` gate, whose approval covers that one action (`references/gates.md`, The mandate). While the human is away, `references/away.md` says who answers a gate.
 
 ## Before the first pass
 
@@ -93,7 +93,7 @@ The reviewers advise. You rule on every item.
 | A finding outside the ticket | A new ticket, here (`xf ticket add`) and in the tracker. It stays out of this diff |
 | A finding against the design or the scope | A `design` or `scope` gate that holds the tickets it touches |
 | The second fix cycle | A stronger model (`references/models.md`), given the full history of findings |
-| A blocking finding the human accepts at a `security` or `quality` gate | `xf review <id> waived --by "<reviewer>" --gate <gate id> --note "<what was accepted, and until when>"` |
+| A blocking finding the human accepts at a `security` or `quality` gate opened after it | `xf review <id> waived --by "<reviewer>" --gate <gate id> --note "<what was accepted, and until when>"`, with the name the finding was recorded under. When that reviewer repeats the finding after a fix, it needs a new gate |
 | `xf` refuses another cycle | `xf gate open quality --blocks <id> --question "<id> still fails <check or finding> after <n> fix cycles: another cycle, a narrower ticket, or will you take it?" --recommend "..."` |
 | A worker off-contract, or two invalid reports | A fresh worker on a stronger model, with the same contract and a note on what went wrong |
 
@@ -101,7 +101,7 @@ The default ruling on an improvement that removes code or complexity is to apply
 
 `xf` counts every return to `in-progress` after a review, whatever route the ticket took. What the answer at a `quality` gate turns into:
 
-- **Another cycle**: resolve the gate `--approved`. Each approved `quality` gate that holds the ticket allows one more fix cycle.
+- **Another cycle**: resolve the gate `--approved`. Each approved `quality` gate that holds the ticket allows one more fix cycle. An approver gives a ticket one of these at most. When they reject it, park the ticket (`references/away.md`, Parking held work).
 - **A narrower ticket**: resolve it `--approved`, cut the criteria in `tickets/<id>.md` and in the tracker, move what was cut into a new ticket, then run the fix cycle.
 - **The human takes it**: resolve it `--rejected` with their words, then drop the ticket (Dropping a ticket, below).
 
@@ -127,7 +127,7 @@ Record each judgement call the human may want to audit: `xf decide "<decision>" 
 
 ## Dropping a ticket
 
-A ticket is dropped only on the human's word: at a `scope` or `quality` gate, or when they cancel the work.
+A ticket is dropped only when the human says so, at a `scope` or `quality` gate, or when they cancel the work. While they are away it is parked instead.
 
 1. `xf ticket set <id> dropped --note "<why, and who decided>"`.
 2. A ticket that depends on a dropped one can never start: `xf next` and `xf check` name it. For each, remove the dependency (`xf ticket edit <other> --deps "<the ids that remain>"`) or drop it too.
@@ -150,14 +150,14 @@ A turn ends only in one of these states, and the state file says which.
 
 | Situation | Do |
 |---|---|
-| A gate holds everything that could move | `xf set-status waiting-human`, and present the request |
+| A gate holds everything that could move | `xf set-status waiting-human`, and present the request. While the human is away, first send each gate an approver may decide to `xf-approver` (`references/away.md`) |
 | An obstacle no gate answers: tooling down, a credential missing, an environment out of reach | Try the alternatives first: retry, another tool, another route. Then `xf set-status blocked --next "<what unblocks it>"` and say exactly that |
 | The human says stop | `xf set-status paused --next "<where to pick up>"` |
 | The human cancels the work, or wanted only the plan | `xf set-status cancelled --next "<who cancelled, and why>"`. Resolve an open gate first, with their words. With `tracker-write`, say so on its tickets and unassign them. Ask before deleting a branch that holds unmerged work |
 | Workers run in the background and nothing else can start | Wait for them |
 | Every ticket is accepted or dropped | Finish, then the Ship gate |
 
-On hosts with a stop hook, `xf guard` refuses a stop while a ticket can still move. Then either there is work to do or the state is stale. Fix whichever it is.
+On hosts with a stop hook, `xf guard` refuses a stop while a ticket can still move, and once while a gate waits that an approver may decide. Then either there is work to do or the state is stale. Fix whichever it is.
 
 ## Finishing
 
@@ -181,7 +181,7 @@ A session that begins with an open initiative, whether after a restart, a compac
    | Status | Do |
    |---|---|
    | `shaping` | Continue Shape (`SKILL.md`, section 3) from the `next` line |
-   | `waiting-human` | A gate is open. Look for the answer in the tracker (`references/gates.md`, Approvals through the tracker). None: present the request again, and act on nothing it holds |
+   | `waiting-human` | A gate is open. With an `away:` line in `xf status`, go on as `references/away.md` says. Otherwise look for the answer in the tracker (`references/gates.md`, Approvals through the tracker). None: present the request again, and act on nothing it holds |
    | `paused` | The human stopped it. Tell them what is paused and where it would pick up, and wait for their word |
    | `blocked` | Test the condition in `next`. Still there: say so again and stop. Gone: `xf set-status delivering` |
    | `delivering` | Go on to step 3 |
