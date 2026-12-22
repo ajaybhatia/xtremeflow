@@ -13,7 +13,7 @@ You hold the plan and the judgement. A worker holds one contract and returns one
 | Security reviewer | `xf-security` | `security` reviews, and the reviews that table assigns it | Nothing | strong, xhigh |
 | Approver | `xf-approver` | None. It rules on gates while the human is away (`references/away.md`) | Nothing | strong, high |
 
-`references/models.md` maps each tier to a model on each host. The files in `roles/` carry these defaults, and a dispatch can override them.
+`references/models.md` maps each tier to a model on each host. The files in `roles/` carry these defaults. A dispatch may raise them. It lowers them only for mechanical work, and never for `xf-reviewer`, `xf-security` or `xf-approver`.
 
 ## Dispatching a role
 
@@ -67,7 +67,7 @@ Your context has to last from the Launch gate to the Ship gate.
 - **The report is the interface.** A report that lacks something goes back; the worker's transcript stays unread.
 - **`xf-run` keeps check output out of your context.** Open a log only for the failure you are diagnosing.
 - **`xf status --json` is your memory.** After a compaction or a long pause, read it. The plain `xf status` leaves out the decisions, the branch model, and each ticket's branch and notes.
-- **Match the tier to the work** (`references/models.md`). A docs ticket runs on the fast tier; a security review never does.
+- **Match the tier to the work** (`references/models.md`). A docs ticket runs on the fast tier; a review never does.
 - **One fix list per cycle.** Collect every finding before returning a ticket.
 
 ## Companion agents

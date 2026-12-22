@@ -6,7 +6,7 @@ A gate is where the loop waits for a decision. Everything else you decide, and r
 
 | Decision | You | The human |
 |---|---|---|
-| Order of work, parallelism, model and effort per dispatch | Decide | |
+| Order of work, parallelism, model and effort per dispatch (within `references/orchestration.md`, Roles) | Decide | |
 | Accepting or returning a worker's output | Decide | |
 | Ruling on review findings and improvements | Decide | |
 | An implementation choice inside the approved design that is cheap to reverse | Decide, and record with `xf decide` | |
