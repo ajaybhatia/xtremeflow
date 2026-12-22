@@ -1,3 +1,4 @@
+<!-- xtremeflow -->
 # ADR <number>: <the decision in a few words>
 
 Status: <proposed | accepted | superseded by ADR N>

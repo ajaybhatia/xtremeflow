@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Away mode**, on Claude Code. `xf away ask` puts the terms to you: until when, and which actions you leave. Your answer to them starts the away. A new role agent, `xf-approver`, then rules on launch, scope, design and quality gates, and `xf` applies the ruling it finds in the report. Everything else waits for you, merges included. The limits hold until you write again, and `xf away report` shows what happened. The guide is `references/away.md`.
+- **Approvals are checked by `xf` itself.** On Claude Code it finds the session's transcript and looks your answer up, with or without the hook and however the command is written. In 1.0.0 any `--link`, a flag before the gate id, or a report from a background agent could close a gate. A quote must now be whole sentences you typed, in any script. Pasted text does not count, nor does anything from before you last left. Messages you send while the agent works count. Each gate records whether it was checked, and the whole message it was answered with.
+- **A tracker comment or review is read as a record**: its link, its author's account, its words and its date, from an issue or a pull request and nowhere else. Output filtered with `--jq` or `--template` is refused. A resumed session accepts the account you named at an earlier gate or when you left. Text that XtremeFlow posts carries a marker and answers nothing.
+- **A finding is waived only at a `security` or `quality` gate opened after that reviewer's latest one.** In 1.0.0 any earlier approval that held the ticket would do.
+- **State that git tracks is refused.** A repository could ship a `.xtremeflow/` folder with approvals already in it.
+- The hooks no longer miss input that reaches them late. They used to let everything through when that happened.
+- `xf-run` does not start a program named in the repository's `core.fsmonitor` setting.
+
 ## 1.0.1 - 2026-12-22
 
 Security release. Please update.

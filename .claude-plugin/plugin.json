@@ -21,6 +21,7 @@
     "tickets"
   ],
   "agents": [
+    "./skills/xtremeflow/roles/xf-approver.md",
     "./skills/xtremeflow/roles/xf-e2e.md",
     "./skills/xtremeflow/roles/xf-implementer.md",
     "./skills/xtremeflow/roles/xf-qa.md",
