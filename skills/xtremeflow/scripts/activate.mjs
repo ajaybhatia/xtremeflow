@@ -51,7 +51,8 @@ if (badHost) die(`unknown host "${badHost}" (known: ${Object.keys(HOSTS).join(',
 // Node resolves this script through symlinks, so the repository path must be resolved the same way to compare them.
 const wanted = valueOf('--dir') ? path.resolve(valueOf('--dir')) : gitRoot(process.cwd());
 const target = fs.existsSync(wanted) ? fs.realpathSync(wanted) : wanted;
-const dry = has('--dry-run');
+// The first pass writes nothing, so that a refusal leaves no half activation.
+let dry = true;
 
 // ---------- file helpers ----------
 
@@ -62,15 +63,50 @@ const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : nu
 const log = [];
 const note = (file, what) => log.push([rel(file), what]);
 
+// Where a path really leads, link by link: also when its end does not exist yet.
+function real(file) {
+  // Not normalised: `..` behind a link is the parent of where that link leads.
+  const split = (p) => posix(p.slice(path.parse(p).root.length)).split('/').filter(Boolean);
+  let at = path.parse(file).root;
+  let links = 0;
+  for (const left = split(file); left.length; ) {
+    const next = path.join(at, left.shift());
+    if (!fs.lstatSync(next, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      at = next;
+      continue;
+    }
+    if (++links > 40) die(`${file} is a link that leads in circles. Nothing was changed`);
+    const to = fs.readlinkSync(next);
+    left.unshift(...split(to));
+    at = path.parse(to).root || at;
+  }
+  return at;
+}
+
+// A repository can bring links that would lead a write to a file elsewhere, or to a git hook.
+function landing(file) {
+  const to = real(file);
+  const wrong = !inside(to) ? `out of ${target}` : /(^|\/)\.git(\/|$)/i.test(rel(to)) ? 'into .git' : null;
+  return wrong ? die(`${file} is, or lies behind, a link that leads ${wrong}: ${to}. Nothing was changed`) : to;
+}
+
+// One file can have two spellings where the disk ignores case. Where it numbers no files, the name decides.
+function same(a, b) {
+  const [x, y] = [a, b].map((file) => fs.statSync(file, { bigint: true, throwIfNoEntry: false }));
+  return real(a) === real(b) || Boolean(x?.ino && x.ino === y?.ino && x.dev === y.dev);
+}
+
 function put(file, text, what) {
+  const to = landing(file);
   if (!dry) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, text);
   }
   note(file, what);
 }
 
 function drop(file, what) {
+  landing(file);
   if (!dry) fs.rmSync(file, { force: true });
   note(file, what);
 }
@@ -110,6 +146,10 @@ function bridge(candidates, create, block, dotSlash) {
   const present = files.filter((file) => fs.existsSync(file));
   if (!present.length) return create ? sync(files[0], withBlock(null, importOf(files[0]))) : undefined;
   for (const file of present) {
+    if (same(file, path.join(target, 'AGENTS.md'))) {
+      note(file, 'is a link to AGENTS.md');
+      continue;
+    }
     const text = read(file);
     const outside = text.replace(BLOCK, '');
     if (IMPORTS_AGENTS.test(outside)) note(file, 'already imports AGENTS.md');
@@ -206,7 +246,7 @@ function removeAgents(host) {
   if (!fs.existsSync(dir)) return;
   for (const name of fs.readdirSync(dir)) {
     const file = path.join(dir, name);
-    if (fs.statSync(file).isFile() && read(file).includes(GENERATED)) drop(file, 'deleted');
+    if (fs.statSync(file, { throwIfNoEntry: false })?.isFile() && read(file).includes(GENERATED)) drop(file, 'deleted');
   }
 }
 
@@ -264,6 +304,8 @@ function hooks(host, change) {
   } catch {
     return note(file, 'kept: not valid JSON, so the hooks were not touched');
   }
+  const ours = (host === 'antigravity' && json.xtremeflow) || JSON.stringify(json.hooks ?? {}).includes(OURS);
+  if (change === withoutHooks && !ours) return;
   const next = change(host, json);
   if (!Object.keys(next).length) drop(file, 'deleted (it held nothing else)');
   else sync(file, `${JSON.stringify(next, null, 2)}\n`);
@@ -271,10 +313,7 @@ function hooks(host, change) {
 
 // ---------- main ----------
 
-if (has('--help')) {
-  process.stdout.write(`${USAGE}\n`);
-} else {
-  if (!fs.existsSync(target)) die(`no such directory: ${target}`);
+function apply() {
   if (has('--remove')) {
     removeInstructions();
     for (const host of Object.keys(HOSTS)) {
@@ -287,6 +326,18 @@ if (has('--help')) {
       agents(host);
       hooks(host, hookConfig);
     }
+  }
+}
+
+if (has('--help')) {
+  process.stdout.write(`${USAGE}\n`);
+} else {
+  if (!fs.existsSync(target)) die(`no such directory: ${target}`);
+  apply();
+  if (!has('--dry-run')) {
+    dry = false;
+    log.length = 0;
+    apply();
   }
   const width = Math.max(0, ...log.map(([file]) => file.length));
   process.stdout.write(`XtremeFlow ${has('--remove') ? 'removal' : 'activation'}${dry ? ' (dry run)' : ''} in ${target}\n`);

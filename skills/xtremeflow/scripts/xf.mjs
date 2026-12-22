@@ -62,14 +62,15 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
              blocked, paused and cancelled need --next: why, and where to pick up
   ticket add <id> --title ".." [--type ${TICKET_TYPE.join('|')}] [--risk ..]
              [--deps a,b] [--files "glob,glob"] [--ref "#12"]
-             a ticket without --files claims the whole tree, so it runs alone
+             a ticket without --files, or with an absolute path or one outside the repository,
+             claims the whole tree, so it runs alone
   ticket edit <id> [same options as add] [--branch b]
   ticket set <id> <${Object.keys(MOVES).join('|')}> [--branch b] [--note ".."]
   ticket reopen <id> --note ".."     an accepted ticket turned out to be wrong
   next [--json]                      tickets that may start now
   review <ticket> <${VERDICT.join('|')}> --by <reviewer> --note "<findings and rulings>"
-             waived records the human's decision: add --gate <id>, a security or quality gate that holds
-             the ticket, opened after that reviewer's latest finding, which they approved
+             waived records the human's decision: add --gate <id>, a security or quality gate opened
+             for this ticket after that reviewer's latest finding, which they approved
   gate open <${GATE_KIND.join('|')}>
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
@@ -223,13 +224,15 @@ function untrusted(root) {
 
 // Hand-edited state may omit fields; fill the defaults the rules rely on.
 function read(root, slug) {
-  const file = ws(root, slug, 'state.json');
+  const file = own(root, slug, 'state.json');
   let s;
   try {
     s = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (error) {
-    fail(`cannot read ${file}: ${error.message}`);
+    // The parser's own message would quote the file.
+    if (!(error instanceof SyntaxError)) fail(`cannot read ${file}: ${error.message}`);
   }
+  if (Object(s) !== s) fail(`cannot read ${file}: it does not hold a JSON object`);
   s.mandate = { allows: [], maxWriters: 3, maxFixCycles: 2, ...s.mandate };
   s.tickets = (s.tickets ?? []).map((t) => ({ type: 'build', risk: 'normal', status: 'todo', reviews: 0, ...t, deps: t.deps ?? [], files: t.files ?? [], evidence: t.evidence ?? [], notes: t.notes ?? [] }));
   s.gates = (s.gates ?? []).map((g) => ({ ...g, blocks: g.blocks ?? [] }));
@@ -240,14 +243,14 @@ function read(root, slug) {
 const slugs = (root) =>
   fs.existsSync(ws(root)) ? fs.readdirSync(ws(root)).filter((dir) => fs.existsSync(ws(root, dir, 'state.json'))).sort() : [];
 
-// A path under .xtremeflow to write to. A repository can bring symbolic links, or names in its state,
-// that would lead a write somewhere else.
+// A path under .xtremeflow to read the state from or to write to. A repository can bring symbolic links,
+// or names in its state, that would lead somewhere else.
 function own(root, ...parts) {
   let at = root;
   for (const part of ['.xtremeflow', ...parts]) {
     at = path.join(at, part);
     if (part === '..' || /[\\/]/.test(part) || fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink())
-      fail(`xf writes only inside .xtremeflow, and ${at} is a symbolic link or leads out of it`);
+      fail(`xf reads and writes only inside .xtremeflow, and ${at} is a symbolic link or leads out of it`);
   }
   return at;
 }
@@ -324,14 +327,15 @@ function claudeCode(confirm) {
   const calls = new Map();
   const agents = new Map();
   const textOf = (content) => (Array.isArray(content) ? content.filter((block) => block.type === 'text').map((block) => block.text).join('\n') : String(content ?? ''));
-  // An agent's report arrives as the result of its launch, in the notification that it finished, or as
-  // a message from it, which the result of its launch ties to the call. Each has its own wrapping.
+  // An agent's report arrives as the result of its launch, which may begin with a header line, in the
+  // notification that it finished, or as a message from it, which the result of its launch ties to the
+  // call. Each has its own wrapping. A header line that names a gate stays: it may hold it.
   const arrived = (call, text) => {
     const { name, input = {}, at } = calls.get(call) ?? {};
     if (name === 'Bash') talk.results.push({ input: String(input.command), text });
     if (name?.startsWith('mcp__')) talk.results.push({ tool: name.split('__').at(-1), input: JSON.stringify(input), text });
     if (['Agent', 'Task'].includes(name))
-      talk.reports.push({ role: `${input.subagent_type} ${input.description}`, started: at, text: text.replace(/^\s*<task-notification>[^]*?<result>|^(?:Another Claude session sent a message:\n)?<agent-message .*\n.*\n/, '').replace(/^\s*\[harness: .*\n/, '') });
+      talk.reports.push({ role: `${input.subagent_type} ${input.description}`, started: at, text: text.replace(/^\s*<task-notification>[^]*?<result>|^(?:Another Claude session sent a message:\n)?<agent-message .*\n(?!.*Gate:).*\n|^\[Subagent hand-back\] (?!.*Gate:).*\n/, '').replace(/^\s*\[harness: .*\n/, '') });
   };
   for (const entry of files.flatMap((file) => fs.readFileSync(file, 'utf8').split('\n')).map(parsed)) {
     if (!entry || entry.isSidechain) continue;
@@ -510,8 +514,15 @@ const orphans = (state) => state.tickets.filter((t) => !SETTLED.includes(t.statu
 const owners = (state) => state.tickets.filter((t) => ['in-progress', 'in-review'].includes(t.status));
 // Proof counts from the moment work last started: a fix or a reopen makes earlier evidence stale.
 const fresh = (ticket) => ticket.evidence.filter((e) => e.at > (ticket.started ?? ''));
+// The fixed prefix of a glob, in one spelling. An absolute path, one that leaves the repository, or one
+// that goes up behind a wildcard claims everything. A bracket is part of ordinary paths: app/[id]/page.tsx.
+const stem = (glob) => {
+  const [fixed, ...rest] = glob.replaceAll('\\', '/').toLowerCase().split(/[*?{]/);
+  const at = path.posix.normalize(fixed);
+  return /^(\/|[a-z]:|\.\/?$|\.\.(\/|$))/.test(at) || /(^|[/*,])\.\.([/*,}]|$)/.test(rest.join('*')) ? '' : at;
+};
 // Two claims overlap when one glob's fixed prefix contains the other's. No claim is a claim on everything.
-const stems = (ticket) => (ticket.files.length ? ticket.files.map((glob) => glob.split('*')[0]) : ['']);
+const stems = (ticket) => (ticket.files.length ? ticket.files.map(stem) : ['']);
 const overlap = (a, b) => stems(a).some((x) => stems(b).some((y) => x.startsWith(y) || y.startsWith(x)));
 
 function free(state, t) {
@@ -642,9 +653,11 @@ function close(state, gate, { approved, allows, limits, ...answer }) {
 function leave(state, answer) {
   const { at, paragraph, ...terms } = state.terms;
   const last = state.aways.at(-1);
+  // New terms while they are away extend it: what counts is when they really left.
+  const extended = last && !last.ended && { since: last.since ?? last.from };
   if (last) last.ended ??= now();
   if (state.mandate.until > now()) state.mandate.until = terms.until;
-  state.aways.push({ ...terms, ...answer, from: now(), ended: null });
+  state.aways.push({ ...terms, ...answer, from: now(), ...extended, ended: null });
   state.terms = null;
   return `${terms.by} is away until ${terms.until}, leaving ${terms.allows.join(', ') || 'no outward action'} (${howSure(answer.checked)})`;
 }
@@ -945,12 +958,16 @@ const commands = {
         s.tickets.push({ id, title: opts.title, type: 'build', risk: 'normal', deps: [], files: [], status: 'todo', ref: null, branch: null, reviews: 0, evidence: [], notes: [] });
       }
       const t = ticketOf(s, id);
+      const since = limiting(root, s).map((away) => away.since ?? away.from).sort()[0];
       if (action === 'add' || action === 'edit') {
         if (opts.title) t.title = opts.title;
         if (opts.type) t.type = oneOf(opts.type, TICKET_TYPE, 'ticket type');
         if (opts.risk) setRisk(root, s, t, opts.risk);
         if (opts.deps !== undefined) t.deps = list(opts.deps);
-        if (opts.files !== undefined) t.files = list(opts.files);
+        if (opts.files !== undefined) {
+          if (since && action === 'edit') (t.released ??= []).push({ at: now(), files: t.files });
+          t.files = list(opts.files);
+        }
         if (t.deps.includes(id)) fail(`${id} cannot depend on itself`);
         const loop = cycle(s.tickets);
         if (loop) fail(`dependency cycle: ${loop.join(' -> ')}`);
@@ -964,12 +981,17 @@ const commands = {
       if (opts.ref) t.ref = opts.ref;
       if (opts.branch) t.branch = opts.branch;
       if (opts.note) t.notes.push({ at: now(), text: opts.note });
-      // While the human is away a new ticket, or new files, is no fresh start: it takes over from the open ones on its files.
-      const from = limiting(root, s).length && (action === 'add' || (action === 'edit' && opts.files !== undefined)) ? s.tickets.filter((x) => x !== t && !SETTLED.includes(x.status) && overlap(x, t)) : [];
+      // While the human is away a new ticket, or new files, is no fresh start: it takes over from the open ones
+      // that claim its files, and from any that gave them up in this away: accepting the rest settled nothing there.
+      const claimed = (x) => (!SETTLED.includes(x.status) && overlap(x, t)) || x.released?.some((claim) => claim.at >= since && overlap(claim, t));
+      const from = since && (action === 'add' || (action === 'edit' && opts.files !== undefined)) ? s.tickets.filter((x) => x !== t && claimed(x)) : [];
       t.risk = RISK.findLast((risk) => from.some((x) => x.risk === risk) || t.risk === risk) ?? t.risk;
       t.reviews = Math.max(t.reviews, ...from.map((x) => x.reviews));
-      for (const g of s.gates) if (g.status === 'open' && !holds(g, id) && from.some((x) => holds(g, x.id))) g.blocks.push(id);
-      say(`${t.id}: ${t.status}${from.length ? `, with ${t.risk} risk and ${t.reviews} reviews, as it shares files with ${from.map((x) => x.id).join(', ')}` : ''}`);
+      for (const g of s.gates) if (g.status === 'open' && !holds(g, id) && from.some((x) => holds(g, x.id))) {
+        g.blocks.push(id);
+        (g.inherited ??= []).push(id);
+      }
+      say(`${t.id}: ${t.status}${from.length ? `, with ${t.risk} risk and ${t.reviews} reviews, as it shares files with ${from.map((x) => (overlap(x, t) ? x.id : `${x.id} (before its files changed)`)).join(', ')}` : ''}`);
     });
   },
 
@@ -989,8 +1011,8 @@ const commands = {
       const t = ticketOf(s, id);
       if (t.status !== 'in-review') fail(`${id} is ${t.status}: a verdict is recorded while the ticket is in review`);
       const found = t.evidence.findLast((e) => e.verdict === 'changes' && e.by === opts.by)?.at;
-      if (verdict === 'waived' && !s.gates.some((g) => g.id === opts.gate && ['security', 'quality'].includes(g.kind) && g.status === 'approved' && !g.proxy && g.opened > found && holds(g, id)))
-        fail(`only the human waives a finding: --gate <id> must name an approved security or quality gate that holds ${id}, that was opened after the latest finding of ${opts.by}, and that they answered themselves`);
+      if (verdict === 'waived' && !s.gates.some((g) => g.id === opts.gate && ['security', 'quality'].includes(g.kind) && g.status === 'approved' && !g.proxy && g.opened > found && holds(g, id) && !g.inherited?.includes(id)))
+        fail(`only the human waives a finding: --gate <id> must name an approved security or quality gate that holds ${id}, not only through files it shares, that was opened after the latest finding of ${opts.by}, and that they answered themselves`);
       t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, at: now() });
     });
     say(`${id}: ${verdict} by ${opts.by}`);
