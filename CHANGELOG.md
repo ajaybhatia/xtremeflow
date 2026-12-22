@@ -5,6 +5,7 @@
 - **An approval that an approver only quotes no longer counts as its ruling.** In 1.1.0 `xf` could take it for one on Claude Code, when a background approver's message had one line of its own above the quote.
 - A ruling in a message without Claude Code's hand-back line, as older versions send it, is now found.
 - **The agent no longer handles a tracker's credentials.** You sign in, and the tool keeps the login. Bitbucket goes through Atlassian's MCP server, or `curl --netrc` with a line you add to `~/.netrc` yourself. Linear goes through its MCP server only. Azure DevOps uses `az devops invoke` where it used REST.
+- The skill now tells the agent to dispatch reviewers and approvers on at least the model and effort in their role file, and to set reviewers no limit on tool calls.
 
 ## 1.1.0 - 2026-12-22
 

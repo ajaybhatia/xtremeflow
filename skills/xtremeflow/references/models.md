@@ -38,6 +38,6 @@ Activation writes the Claude Code aliases and the Codex ids from `assets/hosts.j
 - **The reviewer is never weaker than the author.** A review on a lower tier than the implementation misses what the implementation got wrong.
 - **A different model reviews better.** Where the host offers two model families, or a companion agent is mandated, review on the other one.
 - **Escalate on the second fix cycle.** The same model with the same context will repeat the same mistake. Move the worker up one tier and give it every finding so far.
-- **Go down for mechanical work.** A docs ticket, a rename or a formatting change runs on the fast tier at low effort.
+- **Go down for mechanical work.** A docs ticket, a rename or a formatting change runs on the fast tier at low effort. Its reviewer does not go down with it.
 - **High risk moves everything up one tier.**
 - **You, the orchestrator, run on the session's model.** For a Full-track or high-risk initiative that should be strong or frontier. If it is not, say so at the Launch gate.
