@@ -13,7 +13,7 @@ They can be two products: Jira with Bitbucket, Azure Boards with GitHub.
 
 Still unknown after that: ask once, while shaping. Record the tracker, found or asked: `xf set --tracker <kind>:<project>`, and in the brief together with the workflow states the project uses.
 
-Sign in through the CLI's own login. A missing login is a blocker for the human, stated as the exact command to run (`gh auth login`, `az login`). Record it with `xf set-status blocked --next "<the command to run>"`, or with `paused` before the Launch gate, where `blocked` is refused. Tokens stay out of the chat, the state and the logs.
+The human signs in, through the CLI's own login or the MCP server's page in the browser, and the tool keeps the credential. You never handle one: do not ask for it, open the file that holds it, print it (`gh auth token`), or write it into a command, a header or a file. Use no route that needs that. A missing login is a blocker for the human, stated as the exact command to run (`gh auth login`, `az login`) or the MCP server to connect. Record it with `xf set-status blocked --next "<the command to run>"`, or with `paused` before the Launch gate, where `blocked` is refused.
 
 ## The operations
 
@@ -97,7 +97,7 @@ pr       az repos pr create -r <repo> -s <source> -t <target> --title "<title>" 
 - Work item types and states come from the project's process: Task, User Story or Product Backlog Item; Active, Doing or Committed. Read them from an existing item and write them in the brief.
 - `az boards work-item relation list-type` names the dependency relations.
 - Descriptions and comments are HTML unless the project has Markdown fields. Write the evidence table as HTML there.
-- Attachments and pull request threads have no `az` command: use the Azure DevOps MCP server, or REST at `_apis/git/repositories/<repo id>/pullRequests/<pr>/threads?api-version=7.1`.
+- Attachments and pull request threads have no `az` command. Attachments need the Azure DevOps MCP server. Threads use that server or `az devops invoke`, which calls a REST resource with the CLI's own login and sends JSON only: `--area git --resource pullRequestThreads --route-parameters project=<project> repositoryId=<repo id> pullRequestId=<pr>`, with `--http-method POST --in-file <body.json>` to write. This is unconfirmed: check it with a read first.
 
 ## GitLab
 
@@ -134,18 +134,23 @@ Jira text fields are plain text or ADF. Write the evidence as plain lines, one c
 
 ## Bitbucket
 
-Bitbucket Cloud holds pull requests only: its own issue tracker was retired in 2026, so tickets live in Jira or another tracker. It has no official CLI. Use the Atlassian MCP server, or REST with an API token the human has configured:
+Bitbucket Cloud holds pull requests only: its own issue tracker was retired in 2026, so tickets live in Jira or another tracker. It has no official CLI. Use the first of these that works:
+
+1. The Atlassian MCP server, `https://mcp.atlassian.com/v2/mcp`. It covers pull requests when the workspace is linked to an Atlassian organization.
+2. `curl --netrc`, which takes the login from the human's `~/.netrc`. Never add `-u`, an `Authorization` header or `-v`, which prints one.
 
 ```text
-pr       POST https://api.bitbucket.org/2.0/repositories/<workspace>/<repo>/pullrequests
+pr       curl --netrc -sS --fail-with-body --json @<body.json> https://api.bitbucket.org/2.0/repositories/<workspace>/<repo>/pullrequests
          {"title": "...", "description": "...", "draft": true, "source": {"branch": {"name": "<head>"}}, "destination": {"branch": {"name": "<base>"}}}
-checks   GET  .../pullrequests/<id>/statuses
-comments GET  .../pullrequests/<id>/comments
+checks   curl --netrc -sS --fail-with-body https://api.bitbucket.org/2.0/repositories/<workspace>/<repo>/pullrequests/<id>/statuses
+comments curl --netrc -sS --fail-with-body https://api.bitbucket.org/2.0/repositories/<workspace>/<repo>/pullrequests/<id>/comments
 ```
+
+When curl finds no `.netrc`, or Bitbucket answers 401, 403, or 404 for a repository that exists, the login is missing or wrong. The blocker is then this line, which the human adds to `~/.netrc` in their own editor: `machine api.bitbucket.org login <Atlassian account email> password <API token>`. The token needs `read:pullrequest:bitbucket` and `write:pullrequest:bitbucket`.
 
 ## Linear
 
-Through its MCP server (`https://mcp.linear.app/mcp`) or its GraphQL API. Put the issue key in the branch name so that Linear links the pull request.
+Through its MCP server (`https://mcp.linear.app/mcp`). Put the issue key in the branch name so that Linear links the pull request.
 
 ## No tracker, or no access
 
