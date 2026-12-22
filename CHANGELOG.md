@@ -13,6 +13,9 @@
 - **A finding is waived only at a `security` or `quality` gate opened after that reviewer's latest one.** In 1.0.0 any earlier approval that held the ticket would do.
 - **State that git tracks is refused.** A repository could ship a `.xtremeflow/` folder with approvals already in it.
 - The hooks no longer miss input that reaches them late. They used to let everything through when that happened.
+- `activate.mjs` writes and deletes nothing through a link that leads out of the repository or into `.git`. It stops before the first change and names the path. A `CLAUDE.md` that links to `AGENTS.md` no longer replaces its content with an import of itself.
+- `xf` reads no state through a symbolic link, and its messages no longer show a piece of a state file it cannot parse.
+- `./src/api/**`, `src//api/**` and `src\api\**` claim the same files as `src/api/**`. So does `SRC/api/**`. An absolute path or one outside the repository claims everything.
 - `xf-run` does not start a program named in the repository's `core.fsmonitor` setting.
 
 ## 1.0.1 - 2026-12-22

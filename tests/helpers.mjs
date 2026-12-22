@@ -115,6 +115,14 @@ export function rule(r, talk, id, ruling = 'APPROVE', { allow = '-', slug = 'dem
   return ['gate', 'resolve', id, '--proxy', 'xf-approver', '--note', 'it fits'];
 }
 
+// Windows makes a symbolic link only for some accounts.
+export const noLinks = (() => {
+  try {
+    return fs.symlinkSync('nowhere', path.join(CONFIG, 'link'));
+  } catch {
+    return 'this system refuses to make a symbolic link';
+  }
+})() ?? false;
 export const noTerminal = process.platform === 'win32' || spawnSync('script', ['--version']).error
   ? 'there is no script command here to make a terminal with' : false;
 export const GATE = (id) => new RegExp(`Type "approve ${id}" or "reject ${id}", or press Enter to skip: `);

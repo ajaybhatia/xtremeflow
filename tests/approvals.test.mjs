@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { AGENT_SHELL, BEFORE, call, ELSEWHERE, guard, launched, leave, NODE, notification, NOTIFIED, patch, queued, repo, result, session, stateFile, typed, until, user, wrote, XF } from './helpers.mjs';
+import { AGENT_SHELL, BEFORE, call, ELSEWHERE, guard, launched, noLinks, leave, NODE, notification, NOTIFIED, patch, queued, repo, result, session, stateFile, typed, until, user, wrote, XF } from './helpers.mjs';
 
 // A plan that waits at its launch gate, G-01, in a session of its own.
 function planned() {
@@ -470,6 +470,26 @@ test('xf writes nowhere but inside its folder: through no symbolic link, and to 
   fs.symlinkSync(path.join(outside, 'new'), path.join(fresh.dir, '.xtremeflow/.gitignore'));
   assert.match(fresh.no('init', 'demo', '--title', 'x'), /is a symbolic link/);
   assert.ok(!fs.existsSync(path.join(outside, 'new')));
+});
+
+test('xf reads no state through a link, and shows nothing of a file that is no state', { skip: noLinks }, () => {
+  const r = launched();
+  const file = path.join(r.dir, '.xtremeflow/demo/state.json');
+  const elsewhere = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'xf-secret-')), 'file');
+  const outputs = () => ['status', 'context', 'guard'].map((name) => r.xf([name], { input: JSON.stringify({ cwd: r.dir }) })).map(({ stdout, stderr }) => stdout + stderr);
+  fs.renameSync(file, elsewhere);
+  fs.symlinkSync(elsewhere, file);
+  const [status, context, stop] = outputs();
+  for (const out of [status, context]) assert.match(out, /state\.json is a symbolic link/);
+  assert.doesNotMatch(status + context, /Demo/);
+  assert.equal(stop, '');
+  fs.rmSync(file);
+  for (const text of ['hunter2', '"hunter2"', '{"a": hunter2}']) {
+    fs.writeFileSync(file, text);
+    const all = outputs().join('');
+    assert.match(all, /cannot read .*state\.json: it does not hold a JSON object/, text);
+    assert.doesNotMatch(all, /hunter2|hunt/, text);
+  }
 });
 
 test('recording a check starts no program that the repository names', () => {

@@ -93,7 +93,7 @@ The reviewers advise. You rule on every item.
 | A finding outside the ticket | A new ticket, here (`xf ticket add`) and in the tracker. It stays out of this diff |
 | A finding against the design or the scope | A `design` or `scope` gate that holds the tickets it touches |
 | The second fix cycle | A stronger model (`references/models.md`), given the full history of findings |
-| A blocking finding the human accepts at a `security` or `quality` gate opened after it | `xf review <id> waived --by "<reviewer>" --gate <gate id> --note "<what was accepted, and until when>"`, with the name the finding was recorded under. When that reviewer repeats the finding after a fix, it needs a new gate |
+| A blocking finding the human accepts at a `security` or `quality` gate opened for this ticket after it, not one the ticket came under by its files | `xf review <id> waived --by "<reviewer>" --gate <gate id> --note "<what was accepted, and until when>"`, with the name the finding was recorded under. When that reviewer repeats the finding after a fix, it needs a new gate |
 | `xf` refuses another cycle | `xf gate open quality --blocks <id> --question "<id> still fails <check or finding> after <n> fix cycles: another cycle, a narrower ticket, or will you take it?" --recommend "..."` |
 | A worker off-contract, or two invalid reports | A fresh worker on a stronger model, with the same contract and a note on what went wrong |
 
