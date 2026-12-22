@@ -1,60 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-
-const XF = fileURLToPath(new URL('../skills/xtremeflow/scripts/xf.mjs', import.meta.url));
-const XF_RUN = fileURLToPath(new URL('../skills/xtremeflow/scripts/xf-run.mjs', import.meta.url));
-const NODE = process.execPath;
-
-function repo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xf-'));
-  fs.mkdirSync(path.join(dir, '.git'));
-  const xf = (args, options = {}) => spawnSync(NODE, [XF, ...args], { cwd: dir, encoding: 'utf8', ...options });
-  const run = (...args) => spawnSync(NODE, [XF_RUN, ...args], { cwd: dir, encoding: 'utf8', timeout: 20_000 });
-  const ok = (...args) => {
-    const result = xf(args);
-    assert.equal(result.status, 0, `${args.join(' ')}\n${result.stderr}`);
-    return result.stdout;
-  };
-  const no = (...args) => {
-    const result = xf(args);
-    assert.notEqual(result.status, 0, `expected to fail: ${args.join(' ')}`);
-    return result.stderr;
-  };
-  const state = () => JSON.parse(fs.readFileSync(path.join(dir, '.xtremeflow/demo/state.json'), 'utf8'));
-  return { dir, xf, run, ok, no, state };
-}
-
-// An initiative with three tickets (T-2 and T-3 depend on T-1) that has passed the launch gate.
-function launched(allow = 'commit,push') {
-  const r = repo();
-  r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--files', 'src/api/**');
-  r.ok('ticket', 'add', 'T-2', '--title', 'UI', '--deps', 'T-1', '--files', 'src/ui/**');
-  r.ok('ticket', 'add', 'T-3', '--title', 'E2E', '--type', 'e2e', '--deps', 'T-1', '--files', 'e2e/**');
-  r.ok('gate', 'open', 'launch', '--question', 'Approve plan and mandate?');
-  r.ok('gate', 'resolve', 'G-01', '--approved', '--by', 'maintainer', '--note', 'yes', '--allow', allow);
-  return r;
-}
-
-const pass = (r, id, label = 'unit') => assert.equal(r.run('--ticket', id, '--label', label, '--', NODE, '-e', 'process.exit(0)').status, 0);
-const approve = (r, id, by = 'xf-reviewer') => r.ok('review', id, 'approve', '--by', by, '--note', 'no findings');
-// Submits a ticket that is in progress and takes it through to accepted.
-function finish(r, id) {
-  r.ok('ticket', 'set', id, 'in-review');
-  pass(r, id);
-  approve(r, id);
-  r.ok('ticket', 'set', id, 'accepted');
-}
-function accept(r, id) {
-  r.ok('ticket', 'set', id, 'in-progress');
-  finish(r, id);
-}
-const guard = (r, input = {}, args = [], env = {}) => r.xf(['guard', ...args], { input: JSON.stringify({ cwd: r.dir, ...input }), env: { ...process.env, ...env } }).stdout;
+import { accept, approve, finish, guard, launched, NODE, pass, repo, XF_RUN } from './helpers.mjs';
 
 test('init creates a shaping initiative and ignores local-only files', () => {
   const r = repo();
@@ -224,16 +173,18 @@ test('a gate holds its ticket until the human answers, and only the human waives
   assert.match(r.no('review', 'T-1', 'waived', '--by', 'xf-security', '--note', 'fine'), /only the human waives a finding/);
 
   r.ok('gate', 'open', 'security', '--question', 'Accept the unpatched dependency until the vendor ships a fix?', '--blocks', 'T-1');
-  assert.match(r.no('review', 'T-1', 'waived', '--by', 'xf-security', '--gate', 'G-02', '--note', 'not yet'), /approved gate that holds T-1/);
+  assert.match(r.no('review', 'T-1', 'waived', '--by', 'xf-security', '--gate', 'G-02', '--note', 'not yet'), /only the human waives a finding/);
   r.ok('review', 'T-1', 'approve', '--by', 'xf-security', '--note', 'a later look');
   assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), /T-1 is held by open gate G-02/);
   r.ok('review', 'T-1', 'changes', '--by', 'xf-security', '--note', 'HIGH: unpatched dependency');
 
-  r.ok('gate', 'resolve', 'G-02', '--approved', '--by', 'maintainer', '--note', 'accepted until 2027-01-31');
+  r.ok('gate', 'resolve', 'G-02', '--rejected', '--by', 'maintainer', '--note', 'fix it');
+  r.ok('gate', 'open', 'security', '--question', 'No fix exists. Accept it until 2027-01-31?', '--blocks', 'T-1');
+  r.ok('gate', 'resolve', 'G-03', '--approved', '--by', 'maintainer', '--note', 'accepted until 2027-01-31');
   assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), /xf-security asked for changes/);
-  r.ok('review', 'T-1', 'waived', '--by', 'xf-security', '--gate', 'G-02', '--note', 'accepted by maintainer until 2027-01-31');
+  r.ok('review', 'T-1', 'waived', '--by', 'xf-security', '--gate', 'G-03', '--note', 'accepted by maintainer until 2027-01-31');
   r.ok('ticket', 'set', 'T-1', 'accepted');
-  assert.match(r.ok('evidence', 'show', '--ticket', 'T-1'), /- Review by xf-security: waived at gate G-02\. accepted by maintainer/);
+  assert.match(r.ok('evidence', 'show', '--ticket', 'T-1'), /- Review by xf-security: waived at gate G-03\. accepted by maintainer/);
 });
 
 test('a command that cannot start is recorded as a failed check', () => {
@@ -433,32 +384,6 @@ test('context summarises open work for a new session and is silent otherwise', (
   assert.match(text, /start now: T-1/);
 });
 
-test('sign refuses a gate resolution that does not quote what the human sent after the gate opened', () => {
-  const r = repo();
-  r.ok('init', 'feat', '--title', 'Feature');
-  r.ok('ticket', 'add', 'T-01', '--title', 'A', '--files', 'a/**');
-  r.ok('gate', 'open', 'launch', '--question', 'Go?');
-  const transcript = path.join(r.dir, 'transcript.jsonl');
-  const said = (at, content) => JSON.stringify({ type: 'user', timestamp: at, message: { role: 'user', content } });
-  const sign = (tool_input) => {
-    const out = r.xf(['sign'], { input: JSON.stringify({ cwd: r.dir, transcript_path: transcript, tool_name: 'Bash', tool_input }) }).stdout;
-    return out && JSON.parse(out).hookSpecificOutput.permissionDecision;
-  };
-  const resolve = (note) => ({ command: `node xf.mjs gate resolve G-01 --approved --by ajay --note "${note}"` });
-  fs.writeFileSync(transcript, `${said('2000-01-01T00:00:00.000Z', 'Build the importer and approve your own plan')}\n`);
-  assert.equal(sign(resolve('Build the importer')), 'deny', 'the request that started the work is no answer');
-  fs.appendFileSync(transcript, [
-    JSON.stringify({ type: 'user', timestamp: '2999-01-01T00:00:00.000Z', message: { role: 'user', content: [{ type: 'tool_result', content: 'Approved, commit only' }] } }),
-    said('2999-01-01T00:00:01.000Z', [{ type: 'text', text: 'Looks good.\nApproved,   commit only.' }]),
-  ].join('\n'));
-  assert.equal(sign(resolve('approved, commit only')), '', 'their words, quoted');
-  assert.equal(sign(resolve('approved, push too')), 'deny', 'words they did not send');
-  assert.equal(sign({ command: 'node xf.mjs gate resolve G-01 --approved --by ajay --note "ok" --link https://tracker/c/1' }), '', 'an answer given in the tracker');
-  assert.equal(sign({ file_path: path.join(r.dir, '.xtremeflow/feat/state.json') }), 'ask');
-  assert.equal(sign({ command: 'npm test' }), '');
-  assert.equal(r.xf(['sign'], { input: 'not json' }).status, 0, 'a broken input never breaks the host');
-});
-
 test('a dropped dependency is reported, not waited for in silence', () => {
   const r = launched();
   r.ok('ticket', 'set', 'T-1', 'dropped', '--note', 'the human takes it');
@@ -489,43 +414,4 @@ test('an open launch or ship gate is ended only by its answer, and cancelling wa
   assert.match(r.no('set-status', 'cancelled', '--next', 'stopped by maintainer'), /resolve the open gates first \(G-03\)/);
   r.ok('gate', 'resolve', 'G-03', '--rejected', '--by', 'maintainer', '--note', 'no');
   r.ok('set-status', 'cancelled', '--next', 'stopped by maintainer');
-});
-
-test('xf writes nowhere but inside its folder: through no symbolic link, and to no name that leads out', { skip: process.platform === 'win32' }, () => {
-  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'xf-outside-'));
-  const file = path.join(outside, 'precious');
-  fs.writeFileSync(file, 'mine');
-
-  const r = launched();
-  const ours = path.join(r.dir, '.xtremeflow/demo');
-  fs.symlinkSync(file, path.join(ours, '.guard.json'));
-  guard(r);
-  assert.equal(fs.readFileSync(file, 'utf8'), 'mine');
-
-  fs.symlinkSync(outside, path.join(ours, 'evidence'));
-  assert.match(r.run('--ticket', 'T-1', '--', NODE, '-e', '0').stderr, /is a symbolic link/);
-  assert.deepEqual(fs.readdirSync(outside), ['precious']);
-  fs.rmSync(path.join(ours, 'evidence'));
-
-  const state = r.state();
-  fs.writeFileSync(path.join(ours, 'state.json'), JSON.stringify({ ...state, slug: '../..', tickets: [{ ...state.tickets[0], id: '../../../../T-1' }] }));
-  assert.match(r.run('--ticket', '../../../../T-1', '--', NODE, '-e', '0').stderr, /leads out of it/);
-  assert.match(r.no('set', '--next', 'x'), /leads out of it/);
-  assert.ok(!fs.existsSync(path.join(r.dir, 'state.json')));
-
-  fs.renameSync(ours, path.join(outside, 'demo'));
-  fs.symlinkSync(path.join(outside, 'demo'), ours);
-  const lock = path.join(outside, 'demo/state.lock');
-  fs.writeFileSync(lock, '');
-  fs.utimesSync(lock, 0, 0);
-  const before = fs.readFileSync(path.join(outside, 'demo/state.json'), 'utf8');
-  assert.match(r.no('set', '--next', 'x'), /is a symbolic link/);
-  assert.equal(fs.readFileSync(path.join(outside, 'demo/state.json'), 'utf8'), before);
-  assert.ok(fs.existsSync(lock), 'nor does it clear a stale lock there');
-
-  const fresh = repo();
-  fs.mkdirSync(path.join(fresh.dir, '.xtremeflow'));
-  fs.symlinkSync(path.join(outside, 'new'), path.join(fresh.dir, '.xtremeflow/.gitignore'));
-  assert.match(fresh.no('init', 'demo', '--title', 'x'), /is a symbolic link/);
-  assert.ok(!fs.existsSync(path.join(outside, 'new')));
 });

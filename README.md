@@ -71,7 +71,7 @@ This puts the skill in `.agents/skills/xtremeflow`, where Antigravity, Codex and
 
 If your Claude Code does not know `--marketplace`, use two steps: `/plugin marketplace add ajaybhatia/xtremeflow`, then `/plugin install xtremeflow@xtremeflow`.
 
-The plugin brings the skill, the five role agents and the hooks.
+The plugin brings the skill, the six role agents and the hooks.
 
 ### Make agents use it without being asked
 
@@ -115,6 +115,24 @@ A feature goes like this:
 
 If the session ends in the middle, the next one picks up from the saved state.
 
+## Going away
+
+Normally the agent stops at every gate and waits for you. If you are leaving for a while, you can tell it so, in your own words: until when, and what it may do without you. For example: "I'm away until Monday. Decide for me until then. You may commit, push and open the pull request."
+
+The agent then shows you one paragraph with exactly what it understood: when you are back, what it may do, and what waits. Nothing starts until you have answered that. Type the answer yourself, in the chat. If something in the paragraph is wrong, say so, and it asks again. You can leave for 31 days at most.
+
+From then on a separate agent, the approver, answers some of the gates for you. It gets the request, the plan, the evidence and your message, and it approves, rejects or holds. When it is not sure, it holds, and the question waits for you. A hold is final: another gate of the same kind on the same work does not get round it.
+
+- It can decide on the plan, the scope, a design choice, and one more try at a ticket that keeps failing review.
+- It never decides on a merge, a security finding, spending, production, anything irreversible, or work marked critical. The work goes as far as a pull request that is ready for you.
+- It cannot use an action you did not leave, even one you had approved before, and what it approved for itself ends at the time you set. If you are not back by then, the agent does nothing outward until you are.
+
+Work that has to wait is parked, and the rest goes on. When you are back you get a report: what is waiting for you, every question that was closed while you were gone and who closed it, what the agent decided by itself, and which tickets were finished or parked.
+
+Before you go, the agent asks about the things that protect you while nobody is watching: a sandbox, a token that reaches only this repository, branch protection. It cannot check those itself, so please take the question seriously. Nothing restarts a session that dies while you are away. The work stays where it stopped until someone opens the next one.
+
+This works in Claude Code only, for now. It depends on `xf` being able to look up what you said, and on the other agents it cannot do that yet, so there every gate waits for you.
+
 ## Evidence on every ticket
 
 When a ticket is accepted, the agent posts a comment on it with the acceptance criteria ticked, the checks that ran, and the review result:
@@ -153,11 +171,11 @@ The bar the code is held to is in [`references/craft.md`](skills/xtremeflow/refe
 
 The rules above are not left to the agent's memory. A small script, `xf`, holds the state and refuses anything that breaks them:
 
-- no delivery before the launch gate is approved by a named person;
+- no delivery before the launch gate is approved by a named person, or by the approver you left in charge;
 - no ticket starts before its dependencies are accepted, or while another ticket holds the same files;
 - no ticket is accepted until its checks have passed and its reviewers have approved the code as it now stands. Proof from before a fix does not count;
-- no reviewer's objection is set aside except by you, at a gate;
-- no more than two fix cycles on a ticket without your say;
+- no reviewer's objection is set aside except by you, at a gate that was opened after that objection;
+- no more than two fix cycles on a ticket without your say. While you are away, the approver can add one;
 - no finish before every ticket is accepted or dropped with a reason, and the ship gate is approved.
 
 While work is open you can look at it at any time (the same path note as above applies):
@@ -166,11 +184,11 @@ While work is open you can look at it at any time (the same path note as above a
 node .agents/skills/xtremeflow/scripts/xf.mjs status
 ```
 
-`xf` only reads and writes its own folder and never runs a command, so allowing it in your agent's permission settings cannot execute anything. It does record your approvals, though. On Claude Code a hook checks each one against the conversation: a gate is resolved only with words you typed after it opened, so the agent cannot approve its own plan. On other agents, if you want the permission prompt to be your signature on every gate, leave `xf gate resolve` out of the allow rule. The checks themselves run through a second script, `xf-run`, which stays under your agent's normal permission prompts.
+`xf` only reads and writes its own folder and never runs a command, so allowing it in your agent's permission settings cannot execute anything. It does record your approvals, though. On Claude Code `xf` looks each one up in the conversation. A gate closes on whole sentences you typed after it opened, on a comment you posted in the tracker since then, or, while you are away, on the approver's ruling. A choice you click in a question dialog does not count, so answer gates in the chat. `xf` checks that the words were said. It cannot tell whether they mean what the agent recorded, so it keeps your whole message next to the record and shows it when a launch is approved. This catches an agent that approves its own plan. It does not stop one that sets out to cheat, and [SECURITY.md](SECURITY.md) says where the line is. On other agents there is no such check yet. If you want the permission prompt to be your signature there, leave `xf gate resolve` out of the allow rule. The checks themselves run through a second script, `xf-run`, which stays under your agent's normal permission prompts.
 
 ## What it adds to your repository
 
-- `.xtremeflow/`: the plan, the state and the run logs. It is git-ignored.
+- `.xtremeflow/`: the plan, the state and the run logs. It is git-ignored. If a repository you cloned comes with one committed, `xf` refuses to use it, because the approvals in it are not yours.
 - A marked block in `AGENTS.md`, and bridges in `CLAUDE.md` and `GEMINI.md`, if you ran the activation.
 - Role agents and hooks for the agents you named with `--host`.
 
@@ -186,6 +204,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies,
 ## Limits
 
 - The skill is instructions, and a model can fail to follow instructions. `xf` and the hooks catch a good part of that, but they are not a sandbox. Keep branch protection and required reviews on.
+- Going away is new. It is tested against the format of recorded Claude Code sessions, but it has not been through a long unattended run.
 - Codex support and four of the trackers were written from documentation and have not been run.
 - It has not been run on Windows.
 - Several agents working on a feature use more tokens than one. Triage keeps small work small, and the fast tier is used wherever it is enough.
@@ -195,8 +214,8 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies,
 ```text
 skills/xtremeflow/
   SKILL.md               the core every agent loads
-  references/            seventeen guides, loaded when needed
-  roles/                 implementer, QA, E2E, reviewer, security reviewer
+  references/            eighteen guides, loaded when needed
+  roles/                 implementer, QA, E2E, reviewer, security reviewer, approver
   assets/                templates, the activation block, model mappings
   scripts/xf.mjs         the state machine
   scripts/xf-run.mjs     runs a check and records it

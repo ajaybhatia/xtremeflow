@@ -213,7 +213,7 @@ function removeAgents(host) {
 // ---------- hooks ----------
 
 // The session-start hook surfaces unfinished work; the stop hook keeps the delivery loop running;
-// on Claude Code a pre-tool hook refuses a gate resolution that does not quote the human's answer.
+// on Claude Code a pre-tool hook keeps other hands off the state that holds the approvals.
 // Hosts run hook commands from different directories, so each gets the form of the path that resolves there:
 // Claude Code exports the project root, Antigravity runs from the folder of hooks.json, Codex from wherever it was started.
 function hookConfig(host, json) {

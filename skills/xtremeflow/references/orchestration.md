@@ -11,6 +11,7 @@ You hold the plan and the judgement. A worker holds one contract and returns one
 | E2E engineer | `xf-e2e` | `e2e` | Tests only | workhorse, medium |
 | Reviewer | `xf-reviewer` | The reviews that `references/deliver.md` (Review) assigns it | Nothing | strong, high |
 | Security reviewer | `xf-security` | `security` reviews, and the reviews that table assigns it | Nothing | strong, xhigh |
+| Approver | `xf-approver` | None. It rules on gates while the human is away (`references/away.md`) | Nothing | strong, high |
 
 `references/models.md` maps each tier to a model on each host. The files in `roles/` carry these defaults, and a dispatch can override them.
 
