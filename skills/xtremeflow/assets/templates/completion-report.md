@@ -24,6 +24,10 @@ Status: <ready to merge | merged | released>
 
 - <the item, why, and the ticket that tracks it>
 
+## Before the first deployment
+
+- <item>: <the `ops` ticket, or "ticket owed">, or "nothing"
+
 ## Decisions made on the way
 
 - <decision>: <why>

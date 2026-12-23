@@ -24,20 +24,32 @@ A ticket is **ready** when:
 - its files are claimed, as globs. A ticket with no claim is taken to touch everything, and runs alone;
 - its verification plan names the commands and the evidence it owes (`references/verification.md`);
 - no question about it is still open;
-- its risk is set.
+- its risk is set;
+- each mitigation it builds is one of its criteria (`references/spec.md`, Risk).
+
+## Claims that hold
+
+Ask of each ticket, and claim what you find:
+
+- Where is it wired in: the entry point, where the server is put together, a middleware list?
+- What configuration does it add: the example environment file, the container setup?
+- What does it generate or rebuild: the build file, the lockfile, generated code, which may embed a whole contract?
+- Which shared lists or snapshots does it change: a test that names every table or route?
+
+When several tickets must edit one file, let an early ticket make room for each to add its own (a registry, a folder of routes, configuration per module), or put a dependency between them, so that one waits. Reserve numbered things, such as migration numbers, in the tickets now.
 
 ## The DAG
 
 - Add a dependency only where a ticket needs another's code or contract. Every false dependency costs parallel width.
 - **Contracts first.** A ticket that fixes an interface or a schema lets everything behind it run in parallel.
 - A **tracer bullet** first, where the path is uncertain: the thinnest slice that runs end to end. It proves the design before the plan widens.
-- Parallel tickets claim disjoint files. Two tickets that need the same file get a dependency between them.
+- Parallel tickets claim disjoint files.
 
 A Full-track plan also carries:
 
 - a **system verification** ticket, `e2e` or `qa`, that depends on every build ticket;
 - a `docs` ticket when behaviour visible to users or operators changes;
-- on high risk, a `security` ticket for the review after the code it covers. The threat model is not a ticket: it is part of the design (`references/security.md`), and each of its mitigations names the ticket that builds it;
+- on high risk, a `security` ticket for the review after the code it covers. The threat model is not a ticket: it is part of the design (`references/security.md`), and each of its mitigations is a row of the risk table;
 - an `ops` ticket for any migration, pipeline or infrastructure change.
 
 Register the plan and check it:

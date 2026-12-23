@@ -23,6 +23,8 @@ Run the lowest layer that can prove a criterion. Push a check down a layer whene
 - It builds the state it needs and leaves nothing behind.
 - When it fails, its message says what broke.
 
+For each cross-cutting protection (authentication, permissions, audit, limits) that the ticket adds, or that guards an entry point it adds, one test goes through the program's real constructor and has been seen to fail with the protection disconnected.
+
 ## Evidence by ticket type
 
 Every run is recorded by the orchestrator with `xf-run --ticket <id> --label <label> -- <command>`, and the last run of each label is on the merged head. The evidence comment on the ticket then adds what the table lists.

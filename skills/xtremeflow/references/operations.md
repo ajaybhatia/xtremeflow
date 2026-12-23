@@ -42,5 +42,10 @@ A new service or a new failure mode ships with the means to see it, using what t
 ## Reliability
 
 - Every call across the network has a timeout and bounded retries with jitter, and is idempotent before it is retried.
+- Expensive operations are bounded (`references/security.md`, Expensive operations).
 - A risky change ships behind a flag and rolls out in stages.
 - The rollback is written down, and rehearsed on high risk.
+
+## Before the first deployment
+
+What only a deployment can settle (verified TLS to the database, the real proxy addresses, a rate limit at the network edge) goes on one list as reviews find it: **Before the first deployment** in `launch.md`, or in `report.md` where there is no launch file. The completion report shows it, each item with its `ops` ticket or "ticket owed". That ticket is done before the first deployment.

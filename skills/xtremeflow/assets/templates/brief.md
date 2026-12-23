@@ -20,6 +20,10 @@ Written by XtremeFlow on <date>. Correct a line the moment it turns out to be wr
 - Branch naming: <convention>. Commit style: <convention>
 - CI: <where it runs, and the required checks>
 
+## Team limits
+
+- Highest model and effort allowed: <`<model>` at `<effort>`; "none" unless the team has stated one: do not ask for it>
+
 ## Conventions a worker would miss
 
 - <a rule from the instruction files or the code>

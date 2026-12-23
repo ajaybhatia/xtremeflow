@@ -55,7 +55,7 @@ Trace the real code path for each item that applies. A reassuring name is not a 
 
 - CSRF protection on state-changing requests. CORS by allowlist.
 - Cookies are `HttpOnly`, `Secure` and `SameSite`. Security headers are set.
-- Rate limits and pagination limits exist. Errors reveal nothing internal.
+- Rate limits and pagination limits exist, and expensive operations are bounded (below). Errors reveal nothing internal.
 - Requests bind only the fields the client is allowed to set.
 
 **Pipeline and infrastructure**
@@ -69,6 +69,17 @@ Trace the real code path for each item that applies. A reassuring name is not a 
 - Retrieved and user-supplied content is data, never instruction.
 - Each tool has the least permission that works. Destructive tools need a human.
 - Model output is validated before anything executes or stores it.
+
+## Expensive operations
+
+An operation that costs far more than its request (password hashing, file processing, a model call, a large export), where many callers or an untrusted one can start it, has:
+
+- a limit on how many run at once;
+- a limit on how many wait, and on how long each waits;
+- a share per caller, so one cannot use up the rest;
+- no work for a caller who has gone.
+
+A test sends a burst past the limits and shows the excess refused and other requests still served. Background: [Amazon, load shedding](https://builder.aws.com/content/3Eun1EEyX6p2e3VYNyRLSJzLuMV/using-load-shedding-to-avoid-overload).
 
 ## Recording
 
