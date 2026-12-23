@@ -124,7 +124,8 @@ test('what a remote says is shown without the user in its address, and its reaso
   const bare = shared();
   fs.writeFileSync(path.join(bare, 'hooks', 'update'), '#!/bin/sh\nprintf "error: GH006: \\033[2Jprotected\\n" >&2\nexit 1\n', { mode: 0o755 });
   git(s.r.dir, 'config', 'remote.origin.url', bare);
-  assert.doesNotMatch(s.stops(/was not pushed to origin: error: .*The remote says: "remote: error: GH006: \[2Jprotected/, 'start', 'T-1'), /\u001b/);
+  // A newer git shows the escape character itself, as ^[.
+  assert.doesNotMatch(s.stops(/was not pushed to origin: error: .*The remote says: "remote: error: GH006: (\^\[)?\[2Jprotected/, 'start', 'T-1'), /\u001b/);
 });
 
 test('finish removes its own claim and never one that is not the one it made', () => {

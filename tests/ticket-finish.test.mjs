@@ -339,7 +339,8 @@ test('the comment calls nobody, has a limit, and is recorded only by a link of G
   const { r, does, stops, built, hub, ticket } = shop();
   assert.match(does('help'), /An @name in the file notifies that person/);
   built();
-  r.ok('review', 'T-1', 'approve', '--by', 'someone', '--note', `ask @alice ${'x'.repeat(61_000)}`);
+  // In two notes: a command line on Windows holds about 32,000 characters.
+  for (const by of ['someone', 'another']) r.ok('review', 'T-1', 'approve', '--by', by, '--note', `ask @alice ${'x'.repeat(30_500)}`);
   hub((h) => { h.site = 'javascript:x'; });
   stops(/gh gave no link to the comment/, 'finish', 'T-1');
   assert.ok(!ticket().evidence.some((e) => e.kind === 'link'));
