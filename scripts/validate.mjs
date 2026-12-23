@@ -87,8 +87,13 @@ json(ROOT, 'hooks/hooks.json');
 
 const xf = spawnSync(process.execPath, [path.join(SKILL, 'scripts/xf.mjs'), 'help'], { encoding: 'utf8' });
 const usage = xf.stdout;
-const commands = new Set([...usage.matchAll(/^ {2}([a-z-]+)/gm)].map(([, name]) => name));
-const options = new Set(usage.match(/--[a-z-]+/g));
+const commandsIn = (help) => new Set([...help.matchAll(/^ {2}([a-z-]+)/gm)].map(([, name]) => name));
+const optionsIn = (help) => new Set(help.match(/--[a-z-]+/g));
+const commands = commandsIn(usage);
+const options = optionsIn(usage);
+const ticketHelp = spawnSync(process.execPath, [path.join(SKILL, 'scripts/xf-ticket.mjs'), 'help'], { encoding: 'utf8' }).stdout;
+const ticketCommands = commandsIn(ticketHelp);
+const ticketOptions = optionsIn(ticketHelp);
 const choices = (pattern) => usage.match(pattern)[1].split('|');
 const alone = usage.match(/never in a chain: ([a-z, -]+)/)[1].split(', ');
 const values = [
@@ -115,6 +120,11 @@ for (const [file, body] of Object.entries(shown)) {
   }
   for (const [, rest] of code.matchAll(/(?:^|[\s`(])xf-run\b([^`\n]*)/gm))
     for (const option of rest.split(' -- ')[0].match(/--[a-z-]+/g) ?? []) check(options.has(option), `${file}: "xf-run${rest}" uses ${option}, which xf-run does not have`);
+  for (const [, command, rest] of code.matchAll(/(?:^|[\s`(])xf-ticket +([^\s`]+)([^`\n]*)/gm)) {
+    const call = `xf-ticket ${command}${rest}`;
+    check(ticketCommands.has(command), `${file}: "${call}" is not an xf-ticket command`);
+    for (const option of rest.match(/--[a-z-]+/g) ?? []) check(ticketOptions.has(option), `${file}: "${call}" uses ${option}, which xf-ticket does not have`);
+  }
 }
 
 if (problems.length) {

@@ -154,7 +154,7 @@ test('a finding holds tests only when the check that it names has failed on them
 });
 
 test('only the first finding of QA is cleared by a run, and only while it is the one', () => {
-  const { r, sha, commit, check, round, found, object, unrecorded, refused } = disputed('normal');
+  const { r, sha, commit, check, round, found, object, unrecorded, refused } = disputed();
   const again = /^xf: xf-qa has recorded changes on T-1 before, and a run clears only the first and only finding/;
   check();
   const before = fs.readFileSync(stateFile(r), 'utf8');
@@ -174,8 +174,38 @@ test('only the first finding of QA is cleared by a run, and only while it is the
   refused(/no open finding of xf-qa/);
   r.ok('review', 'T-1', 'approve', '--by', 'xf-qa', '--note', 'n', '+', 'review', 'T-1', 'approve', '--by', 'xf-qa, second', '--note', 'n');
   approve(r, 'T-1');
+  approve(r, 'T-1', 'xf-security');
   r.ok('ticket', 'set', 'T-1', 'accepted', '+', 'ticket', 'reopen', 'T-1', '--note', 'new code', '+', 'ticket', 'set', 'T-1', 'in-review');
   unrecorded(again, sha);
+});
+
+test('where the high-risk verdicts are not owed, a finding of the reviewer or of security is one that no run clears', () => {
+  const { r, sha, commit, check, round, object, unrecorded, refused } = disputed('normal');
+  check();
+  const start = fs.readFileSync(stateFile(r), 'utf8');
+  const cases = [['build', 'normal'], ['e2e', 'high']].flatMap(([type, risk]) => ['xf-reviewer', 'xf-reviewer, for qa', 'xf-security'].map((by) => ({ type, risk, by })));
+  const begin = ({ type, risk }) => {
+    fs.writeFileSync(stateFile(r), start);
+    patch(r, (s) => Object.assign(s.tickets[0], { type, risk }));
+  };
+  const objects = ({ by }) => r.ok('review', 'T-1', 'changes', '--by', by, '--note', 'n');
+  for (const one of cases) {
+    begin(one);
+    objects(one);
+    unrecorded(/^xf: xf-\w+.* has recorded changes on T-1 before/, sha);
+  }
+  begin(cases[0]);
+  object(sha);
+  round();
+  commit('src/api.txt', 'fixed');
+  check();
+  const fixed = r.state().tickets[0];
+  for (const one of cases) {
+    begin(one);
+    patch(r, (s) => Object.assign(s.tickets[0], { evidence: fixed.evidence, started: fixed.started }));
+    objects(one);
+    refused(/no open finding of xf-qa/);
+  }
 });
 
 test('a finding does not outlive an acceptance, or a change of risk or type', () => {

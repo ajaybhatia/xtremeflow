@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const STATUS = ['shaping', 'delivering', 'waiting-human', 'blocked', 'paused', 'done', 'cancelled'];
+const TICKET_ID = /^[A-Za-z0-9][\w.-]*$/;
 const TICKET_TYPE = ['build', 'qa', 'e2e', 'security', 'ops', 'docs'];
 const GATE_KIND = ['launch', 'ship', 'scope', 'design', 'one-way-door', 'security', 'spend', 'quality', 'outward', 'production'];
 // What an approver may decide for a human who is away. Every other kind waits for them.
@@ -52,7 +53,7 @@ const SETTLED = ['accepted', 'dropped'];
 const WHOLE = ['launch', 'ship'];
 // What a token costs next to one of plain input. Writing to the cache for an hour costs more than for five minutes.
 const WEIGHT = { input: 1, cacheRead: 0.1, cacheWrite: 1.25, cacheWriteHour: 2, output: 5 };
-const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help', 'lowers-risk']);
+const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help', 'lowers-risk', 'discard-ignored']);
 // The human's own command, the hooks, and the one that executes.
 const ALONE = ['confirm', 'context', 'guard', 'sign', 'run'];
 const LOG_LIMIT = 256 * 1024;
@@ -98,8 +99,9 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              changes --by xf-qa: when committed tests hold the whole finding, add --tests "<files, from the
              repository's root>" --commit <sha> --run <label>: the check with that label, whose command runs those
              files itself, has failed at that commit in this round, on a clean tree. List also what the command
-             runs them through, such as a script file. Refused when anyone but xf-reviewer or
-             xf-security has recorded changes on the ticket before, and such changes after it end what a run can clear
+             runs them through, such as a script file. Refused when anyone has recorded changes on the ticket before,
+             and changes after it end what a run can clear. Only where the ticket owes the high-risk verdicts (above)
+             do those of xf-reviewer and xf-security not count here
              cleared --by xf-qa --run <label>, without --note: the fix is proven, so xf-qa need not look again. The work
              has started again since, and the same command now passes in the same directory, at a later commit
              that contains that one, on a clean tree, with those files unchanged. Accepting the ticket, or a change of
@@ -143,10 +145,15 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
 
 xf-run --ticket <id> [--label name] [--cwd dir] [--verbose] [--slug ..] [--dir ..] -- <command...>
   Runs one check and records it as evidence; prints its last lines only on failure.
-  A script of its own (xf-run.mjs), because it is the only one that executes a command.`;
+  A script of its own (xf-run.mjs), because it is the only one that executes a command.
+
+xf-ticket start|finish|sync
+  Takes a ticket through the steps around the work, with git and gh. Also a script of its own
+  (xf-ticket.mjs): its help lists the options.`;
 
 // The usage text is the contract: an option it does not show is a typo, not a no-op.
-const OPTIONS = new Set([...USAGE.matchAll(/--([a-z][a-z-]*)/g)].map(([, name]) => name)).add('help');
+export const optionsIn = (usage) => new Set([...usage.matchAll(/--([a-z][a-z-]*)/g)].map(([, name]) => name)).add('help');
+const OPTIONS = optionsIn(USAGE);
 
 class XfError extends Error {}
 const fail = (message) => {
@@ -168,9 +175,10 @@ const parsed = (text) => {
 const howSure = (checked) => (checked === 'terminal' ? 'confirmed in a terminal' : checked ? 'checked against the conversation' : 'not checked: no conversation to check against');
 // How the human answers outside the agent, on any host.
 const confirmBy = (root, slug) => `node "${SELF}" confirm --dir "${root}" --slug ${slug}`;
-const say = (text) => process.stdout.write(`${text}\n`);
+// What is printed comes from the state and the tracker too: none of it may move the cursor or hide text.
+const say = (text) => process.stdout.write(`${plain(text)}\n`);
 
-function parse(argv) {
+export function parse(argv, known = OPTIONS, help = 'xf help') {
   const cut = argv.indexOf('--');
   const own = cut < 0 ? argv : argv.slice(0, cut);
   const pos = [];
@@ -181,7 +189,7 @@ function parse(argv) {
       continue;
     }
     const [name, inline] = own[i].slice(2).split(/=(.*)/s);
-    if (!OPTIONS.has(name)) fail(`unknown option --${name}: \`xf help\` lists them`);
+    if (!known.has(name)) fail(`unknown option --${name}: \`${help}\` lists them`);
     opts[name] = FLAGS.has(name) || (inline ?? own[++i] ?? fail(`--${name} needs a value (a + that stands alone separates commands: as a value, write --${name}=+)`));
   }
   return { pos, opts, rest: cut < 0 ? [] : argv.slice(cut + 1) };
@@ -630,6 +638,44 @@ function cycle(tickets) {
   return null;
 }
 
+// Why the loop may take an outward step now; refuses when it may not.
+function mandated(root, slug, action) {
+  oneOf(action, MANDATE, 'action');
+  const s = read(root, slug);
+  const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
+  const asked = action === 'merge' && s.gates.findLast((g) => g.kind === 'ship' && g.asks);
+  // That gate decides, until a launch that was asked for after its answer is approved.
+  const byShip = asked && !s.gates.some((g) => g.kind === 'launch' && g.status === 'approved' && g.opened > asked.at);
+  if (byShip) {
+    const why = uncovered(s, asked);
+    if (why) fail(`merge is not allowed: ${why}`);
+  } else {
+    const how = action === 'merge' && `ask for it at the ship gate (${ASK_MERGE})`;
+    if (s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: ${how || 'open a launch gate for the human to answer (xf gate open launch --question "...")'}`);
+    if (!s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: ${how || 'raise an outward gate (xf gate open outward --question "...")'}`);
+  }
+  if (away)
+    fail(`${away.by} is ${away.until > now() ? `away and did not leave ${action}` : `not back, and what they left ended ${away.until}`}: ${action} waits for them. Once they are back: xf away end --slug ${away.slug}`);
+  return `yes: the ${byShip ? `ship approval allows merge (${howSure(asked.checked)})` : `mandate allows ${action}`}`;
+}
+
+// The file of a program on Windows, or null. Windows itself would look in the working folder first, where a
+// repository could bring a git.exe of its own.
+export function onWindowsPath(name, PATH, cwd, exists = fs.existsSync) {
+  const { isAbsolute, join, parse, relative } = path.win32;
+  const dirs = PATH.split(';').map((dir) => dir.replaceAll('"', '')).filter((dir) => isAbsolute(dir) && parse(dir).root.length > 1 && relative(cwd, dir));
+  return dirs.map((dir) => join(dir, `${name}.exe`)).find((file) => exists(file)) ?? null;
+}
+const programs = {};
+// Runs git or gh with its arguments as they are. Only xf-run and xf-ticket come here.
+function tool(name, args, options) {
+  programs[name] ??= process.platform === 'win32' ? onWindowsPath(name, process.env.PATH ?? '', process.cwd()) : name;
+  if (!programs[name]) return { status: null, error: new Error(`there is no ${name}.exe on the PATH`) };
+  return spawnSync(programs[name], args, { encoding: 'utf8', maxBuffer: 1 << 26, ...options });
+}
+// A repository's fsmonitor setting names a program that git would start.
+const gitRun = (cwd, args) => tool('git', ['-c', 'core.fsmonitor=false', ...args], { cwd });
+
 // The later of a time and the last time the human left, in any initiative: what they sent before they left
 // may be how they said that they are leaving.
 const sinceLeft = (root, time) => [time, ...slugs(root).flatMap((slug) => read(root, slug).aways.map((away) => away.from))].sort().at(-1);
@@ -748,7 +794,10 @@ function leave(state, answer) {
 }
 
 // Text without control and formatting characters, which could hide or repaint what the human reads.
-const plain = (text) => text.replace(/[^\P{Cc}\n]|[^\P{Cf}\u200c\u200d]|[\u2028\u2029]/gu, ' ');
+const HIDDEN = /[^\P{Cc}\n]|[^\P{Cf}\u200c\u200d]|[\u2028\u2029]/gu;
+const plain = (text) => text.replace(HIDDEN, ' ');
+// In JSON they are written as escapes, so that who parses it gets what the state holds.
+const asJson = (value) => JSON.stringify(value, null, 2).replace(HIDDEN, (found) => found.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''));
 
 // What waits for the human, as `xf confirm` shows it: the text, the answers it takes, and how one is recorded.
 function questions(state) {
@@ -840,7 +889,8 @@ const speaksAs = (role, by) => new RegExp(`^(xtremeflow:)?${role}(?=$|,| ?[[(])`
 const sameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
 // Findings that may be QA's: a name that is nearly xf-qa counts, so that clearing one finding hides no other.
-const findings = (ticket) => ticket.evidence.filter((e) => e.verdict === 'changes' && !speaksAs('xf-reviewer', e.by) && !speaksAs('xf-security', e.by));
+// Those of the reviewer and of security are left aside only where accepting the ticket needs their own passing verdict.
+const findings = (ticket) => ticket.evidence.filter((e) => e.verdict === 'changes' && !(owesVerdicts(ticket) && ['xf-reviewer', 'xf-security'].some((role) => speaksAs(role, e.by))));
 // QA's finding that a run can clear, or undefined: its latest verdict, when that names a run and is the only
 // finding. Accepting the ticket, or a change of its risk or type, ends it.
 const testable = (ticket) => {
@@ -1040,12 +1090,14 @@ function evidenceTable(ticket, all) {
     const items = (all ? ticket.evidence : fresh(ticket)).filter((e) => e.kind === kind);
     return all || !key ? items : latest(items, key);
   };
-  const cell = (text) => String(text).replace(/\|/g, '\\|');
+  // It is posted on issues, where a quoted @name would call that person.
+  const quiet = (text) => String(text).replace(/@(?=\w)/g, '@ ');
+  const cell = (text) => quiet(text).replace(/\|/g, '\\|');
   const runs = of('run', 'label').map((e) => `| ${cell(e.label)} | \`${cell(e.cmd)}\` | ${e.exit === 0 ? 'pass' : `FAIL (exit ${e.exit})`} | ${(e.ms / 1000).toFixed(1)}s | ${e.sha}${e.dirty ? ' +uncommitted' : ''} |`);
   return [
     ...(runs.length ? ['| Check | Command | Result | Time | Commit |', '|---|---|---|---|---|', ...runs, ''] : []),
-    ...of('review', 'by').map((e) => `- Review by ${e.by}: ${e.verdict}${e.gate ? ` at gate ${e.gate}` : ''}. ${e.text}`),
-    ...[...of('link'), ...of('note')].map((e) => `- ${e.label ? `${e.label}: ` : ''}${e.url ?? e.text}`),
+    ...of('review', 'by').map((e) => `- Review by ${quiet(e.by)}: ${e.verdict}${e.gate ? ` at gate ${e.gate}` : ''}. ${quiet(e.text)}`),
+    ...[...of('link'), ...of('note')].map((e) => `- ${e.label ? `${quiet(e.label)}: ` : ''}${/^https?:\S+$/.test(e.url) ? e.url : quiet(e.url ?? e.text)}`),
   ].join('\n').trimEnd();
 }
 
@@ -1197,7 +1249,7 @@ const commands = {
     const state = read(root, slug);
     if (!opts.json) return say(summary(state));
     const { start, wait } = schedule(state);
-    say(JSON.stringify({ ...state, startNow: start.map((t) => t.id), waiting: wait }, null, 2));
+    say(asJson({ ...state, startNow: start.map((t) => t.id), waiting: wait }));
   },
 
   'set-status'({ root, slug, pos, opts }) {
@@ -1210,7 +1262,7 @@ const commands = {
     if (!['add', 'edit', 'set', 'reopen'].includes(action) || !id) fail('usage: xf ticket add|edit|set|reopen <id> ...');
     update(root, slug, (s) => {
       if (action === 'add') {
-        if (!/^[A-Za-z0-9][\w.-]*$/.test(id)) fail('ticket id must be letters, digits, dot, dash or underscore');
+        if (!TICKET_ID.test(id)) fail('ticket id must be letters, digits, dot, dash or underscore');
         if (s.tickets.some((t) => t.id === id)) fail(`ticket ${id} already exists`);
         if (!opts.title) fail('ticket add needs --title "..."');
         s.tickets.push({ id, title: opts.title, type: 'build', risk: oneOf(opts.risk ?? s.risk, RISK, 'risk'), deps: [], files: [], status: 'todo', ref: null, branch: null, reviews: 0, evidence: [], notes: [] });
@@ -1239,6 +1291,8 @@ const commands = {
           if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text)) fail(`--${name} takes one line of text, without formatting characters`);
           if (name === 'held' && !text.trim()) fail('--held takes who builds it, or none');
           t[name] = text.trim() && !(name === 'held' && text.trim().toLowerCase() === 'none') ? opts[name].trim() : null;
+          // xf-ticket sync ends only the holds that it set. No option of the command line sets this, or `worktree`.
+          if (name === 'held') t.synced = opts.synced;
         }
         // Taken back while at work, it is a writer here like any other.
         if (held && !t.held && moving(t)) {
@@ -1254,9 +1308,11 @@ const commands = {
         if (t.status !== 'accepted') fail(`${id} is not accepted`);
         if (!opts.note) fail('reopening needs --note "<what was wrong>"');
         start(s, t);
+        t.branch = null; // The accepted work is on it: what comes now gets one of its own.
       }
       if (opts.ref) t.ref = opts.ref;
       if (opts.branch) t.branch = opts.branch;
+      if (opts.worktree) t.worktree = opts.worktree;
       if (opts.note) t.notes.push({ at: now(), text: opts.note });
       // While the human is away a new ticket, or new files, is no fresh start: it takes over from the open ones
       // that claim its files, and from any that gave them up in this away: accepting the rest settled nothing there.
@@ -1280,7 +1336,7 @@ const commands = {
     const state = read(root, slug);
     const { start, wait } = schedule(state);
     const tickets = [...start, ...wait].map(({ id }) => ticketOf(state, id));
-    if (opts.json) return say(JSON.stringify({ status: state.status, start: start.map((t) => t.id), wait, tickets: tickets.map(({ id, model, effort, owner, held }) => ({ id, model, effort, owner, held })) }, null, 2));
+    if (opts.json) return say(asJson({ status: state.status, start: start.map((t) => t.id), wait, tickets: tickets.map(({ id, model, effort, owner, held }) => ({ id, model, effort, owner, held })) }));
     if (state.status !== 'delivering') say(`(initiative is ${state.status}; tickets start only while delivering)`);
     say(start.length ? start.map((t) => `start ${t.id}  [${t.type}, ${t.risk}]  ${t.title}${bracketed(assigned(t))}`).join('\n') : 'nothing can start now');
     for (const w of wait) say(`wait  ${w.id}  ${w.why}${bracketed(assigned(ticketOf(state, w.id)))}`);
@@ -1315,7 +1371,7 @@ const commands = {
       if (tests.length) {
         const [before] = findings(t);
         if (before)
-          fail(`${before.by} has recorded changes on ${id} before, and a run clears only the first and only finding, those of xf-reviewer and xf-security aside. Record this one without --tests, --commit and --run: xf-qa then looks again`);
+          fail(`${before.by} has recorded changes on ${id} before, and a run clears only the first and only finding${owesVerdicts(t) ? ', those of xf-reviewer and xf-security aside' : ''}. Record this one without --tests, --commit and --run: xf-qa then looks again`);
         // The check that shows the finding: the last one of this round with that label, at that commit, on a clean tree.
         // One that could not start (126, 127) or was stopped says nothing about the tests.
         const failed = fresh(t).findLast((e) => e.kind === 'run' && e.label === opts.run && !e.dirty && sameCommit(e.sha, commit));
@@ -1376,23 +1432,7 @@ const commands = {
   },
 
   can({ root, slug, pos }) {
-    const action = oneOf(pos[0], MANDATE, 'action');
-    const s = read(root, slug);
-    const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
-    const asked = action === 'merge' && s.gates.findLast((g) => g.kind === 'ship' && g.asks);
-    // That gate decides, until a launch that was asked for after its answer is approved.
-    const byShip = asked && !s.gates.some((g) => g.kind === 'launch' && g.status === 'approved' && g.opened > asked.at);
-    if (byShip) {
-      const why = uncovered(s, asked);
-      if (why) fail(`merge is not allowed: ${why}`);
-    } else {
-      const how = action === 'merge' && `ask for it at the ship gate (${ASK_MERGE})`;
-      if (s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: ${how || 'open a launch gate for the human to answer (xf gate open launch --question "...")'}`);
-      if (!s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: ${how || 'raise an outward gate (xf gate open outward --question "...")'}`);
-    }
-    if (away)
-      fail(`${away.by} is ${away.until > now() ? `away and did not leave ${action}` : `not back, and what they left ended ${away.until}`}: ${action} waits for them. Once they are back: xf away end --slug ${away.slug}`);
-    say(`yes: the ${byShip ? `ship approval allows merge (${howSure(asked.checked)})` : `mandate allows ${action}`}`);
+    say(mandated(root, slug, pos[0]));
   },
 
   away({ root, slug, pos, opts }) {
@@ -1502,8 +1542,7 @@ const commands = {
     const cwd = path.resolve(opts.cwd ?? process.cwd());
     const quoted = rest.map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' ');
     const label = opts.label ?? quoted;
-    // A repository's fsmonitor setting names a program that git would start.
-    const git = (...args) => spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], { cwd, encoding: 'utf8' }).stdout?.trim() ?? '';
+    const git = (...args) => gitRun(cwd, args).stdout?.trim() ?? '';
     // The options are named, because a user's settings may hide untracked files and changes in submodules.
     const standing = () => {
       const out = git('status', '--porcelain=v2', '--branch', '--untracked-files=normal', '--ignore-submodules=none');
@@ -1581,9 +1620,9 @@ const commands = {
 
   usage({ root, slug, opts }) {
     const state = read(root, slug);
-    if (!process.env.CLAUDECODE) return say(opts.json ? JSON.stringify({ missing: 'xf cannot read the usage on this host' }) : 'xf cannot read the usage on this host: it knows only the transcripts of Claude Code, from inside a session');
+    if (!process.env.CLAUDECODE) return say(opts.json ? asJson({ missing: 'xf cannot read the usage on this host' }) : 'xf cannot read the usage on this host: it knows only the transcripts of Claude Code, from inside a session');
     const { rows, skipped } = spent(root, state);
-    if (opts.json) return say(JSON.stringify({ estimate: true, since: state.created, weights: WEIGHT, rows, skipped }, null, 2));
+    if (opts.json) return say(asJson({ estimate: true, since: state.created, weights: WEIGHT, rows, skipped }));
     if (skipped) say(`Not counted: ${skipped} file(s) that could not be read whole.`);
     if (!rows.length) return say(`no usage since ${state.created} in the transcripts of this repository`);
     say([
@@ -1735,13 +1774,17 @@ async function main(argv, exec) {
   }
 }
 
+// A refusal is one message and exit 1; anything else is a bug, and keeps its trace.
+export const refusals = (name, work) => work.catch((error) => {
+  if (!(error instanceof XfError)) throw error;
+  process.stderr.write(plain(`${name}: ${error.message}\n`));
+  process.exitCode = 1;
+});
+
 // `exec` is set only by xf-run.mjs: it is what allows a command to be executed.
-export function cli(argv, { exec = false } = {}) {
-  return main(argv, exec).catch((error) => {
-    if (!(error instanceof XfError)) throw error;
-    process.stderr.write(`xf: ${error.message}\n`);
-    process.exitCode = 1;
-  });
-}
+export const cli = (argv, { exec = false } = {}) => refusals('xf', main(argv, exec));
+
+// For xf-ticket.mjs, so that it asks the same rules and keeps no copy of them.
+export { commands, evidenceTable, fail, findRoot, free, fresh, gitRun, latest, mandated, own, POSTED, read, resolveSlug, say, schedule, start, TICKET_ID, ticketOf, tool, untrusted, ws, XfError };
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === SELF) cli(process.argv.slice(2));
