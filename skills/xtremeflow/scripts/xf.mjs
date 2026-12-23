@@ -35,6 +35,8 @@ const WHERE = [...AGENT_SHELL, 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CONFIG_DIR', 'C
 const TRACK = ['standard', 'full'];
 const RISK = ['normal', 'high', 'critical'];
 const VERDICT = ['approve', 'changes', 'waived'];
+// Who must have passed a build or ops ticket of high or critical risk.
+const HIGH_RISK_ROLES = ['xf-qa', 'xf-reviewer', 'xf-security'];
 const MOVES = {
   todo: ['in-progress', 'blocked', 'dropped'],
   'in-progress': ['in-review', 'todo', 'blocked', 'dropped'],
@@ -48,11 +50,17 @@ const CLOSED = ['done', 'cancelled'];
 const SETTLED = ['accepted', 'dropped'];
 // Gates that hold the whole initiative: opening one makes it wait, resolving it ends the wait.
 const WHOLE = ['launch', 'ship'];
-const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help']);
+const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help', 'lowers-risk']);
+// The human's own command, the hooks, and the one that executes.
+const ALONE = ['confirm', 'context', 'guard', 'sign', 'run'];
 const LOG_LIMIT = 256 * 1024;
 const TAIL_LINES = 40;
 
 const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
+xf <command> + <command> + ...       several in one call, in order; the first failure stops the rest
+             a --slug or --dir on the first, and the slug of an init, hold for those after it
+             a + inside an argument is text; an option whose whole value is + is written --note=+
+             never in a chain: ${ALONE.join(', ')}; gate resolve only as its first command
 
   init <slug> --title "..." [--track ${TRACK.join('|')}] [--risk ${RISK.join('|')}]
   set [--title ..] [--track ..] [--risk ..] [--tracker kind:project] [--parent ref]
@@ -62,20 +70,29 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
              blocked, paused and cancelled need --next: why, and where to pick up
   ticket add <id> --title ".." [--type ${TICKET_TYPE.join('|')}] [--risk ..]
              [--deps a,b] [--files "glob,glob"] [--ref "#12"]
+             without --risk it takes the initiative's
              a ticket without --files, or with an absolute path or one outside the repository,
              claims the whole tree, so it runs alone
   ticket edit <id> [same options as add] [--branch b]
+             while a launch gate is open, only --ref, --branch and --note: the human is reading the plan
+             after the launch, a lower risk, or a type that ends the high-risk verdicts (below), needs
+             a scope gate opened since with --lowers-risk --blocks <id>, which the human approved
   ticket set <id> <${Object.keys(MOVES).join('|')}> [--branch b] [--note ".."]
+             accepting a build or ops ticket of high or critical risk needs a passing verdict from
+             each of ${HIGH_RISK_ROLES.join(', ')}: their --by is that name, or goes on with a comma or a bracket
+             dropping one after the launch needs the human's answer, approved or rejected, to a scope or
+             quality gate opened since with --blocks <id>
   ticket reopen <id> --note ".."     an accepted ticket turned out to be wrong
   next [--json]                      tickets that may start now
   review <ticket> <${VERDICT.join('|')}> --by <reviewer> --note "<findings and rulings>"
-             waived records the human's decision: add --gate <id>, a security or quality gate opened
+             waived sets aside a finding made since the work last started: add --gate <id>, a security or quality gate opened
              for this ticket after that reviewer's latest finding, which they approved
   gate open <${GATE_KIND.join('|')}>
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
             launch only: [--allow ${MANDATE.join(',')}], the actions you ask for
             ship only: [--allow merge]: its answer then decides the merge, whatever the mandate lists
+            scope only: [--lowers-risk], with the tickets in --blocks: approving it lets their risk go down
   gate resolve <id> --approved|--rejected --by <human> --note "<their words>" [--link <tracker comment>]
             launch only: [--allow ${MANDATE.join(',')}] [--max-writers n] [--max-fix-cycles n]
             ship opened with --allow merge: approving it needs --allow merge or --allow none
@@ -143,7 +160,7 @@ function parse(argv) {
     }
     const [name, inline] = own[i].slice(2).split(/=(.*)/s);
     if (!OPTIONS.has(name)) fail(`unknown option --${name}: \`xf help\` lists them`);
-    opts[name] = FLAGS.has(name) || (inline ?? own[++i] ?? fail(`--${name} needs a value`));
+    opts[name] = FLAGS.has(name) || (inline ?? own[++i] ?? fail(`--${name} needs a value (a + that stands alone separates commands: as a value, write --${name}=+)`));
   }
   return { pos, opts, rest: cut < 0 ? [] : argv.slice(cut + 1) };
 }
@@ -587,6 +604,7 @@ const awayNow = (state) => (gone(state)?.until > now() ? gone(state) : null);
 function onlyHuman(state, gate, approving) {
   if (!awayNow(state)) return 'no delegation is in force, so the human answers it: --by <human> --note "<their words>"';
   if (!PROXY_KIND.includes(gate.kind)) return `only the human decides a gate of kind ${gate.kind}`;
+  if (gate.lowersRisk) return 'only the human lowers a risk';
   // A HOLD is about the question, so asking it again in another gate changes nothing.
   const held = state.gates.find((g) => g.held && g.status === 'open' && g.kind === gate.kind && (wide(g) || wide(gate) || g.blocks.some((id) => holds(gate, id))));
   if (held) return `xf-approver ruled HOLD on ${held.id}, which leaves this for the human`;
@@ -717,11 +735,12 @@ function questions(state) {
         ...(g.held ? [`Held by the approver: ${quoted(g.held)}`] : []),
         ...(g.kind === 'launch' ? [
           'Tickets:',
-          ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.risk} risk)`),
+          ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.type}, ${x.risk} risk)`),
           `Actions asked for: ${g.asks?.join(', ') || 'none named'}`,
           `Allowed now: ${allowed.join(', ') || 'none'}. What you allow replaces that list.`,
           `Limits: ${maxWriters} writers at a time, ${maxFixCycles} fix cycles per ticket`,
         ] : []),
+        ...(g.kind === 'ship' ? droppedAtRisk(state).map(quoted) : []),
         ...(g.kind === 'ship' && g.asks ? ['Approving it allows the merge. If you have a condition, reject it and say why.'] : []),
       ].join('\n'),
       form: `approve ${g.id}" or "reject ${g.id}`,
@@ -770,6 +789,27 @@ function unproven(ticket) {
   return against.length ? `${against.join(', ')} asked for changes` : null;
 }
 
+const owesVerdicts = (ticket) => ticket.risk !== 'normal' && ['build', 'ops'].includes(ticket.type);
+// Whether the human, and no approver, answered a gate that fits about this very ticket since the launch
+// they last approved. Before a launch there is nothing to ask about.
+const answeredFor = (state, id, fits) => {
+  const launch = state.gates.findLast((g) => g.kind === 'launch' && g.status === 'approved');
+  return !launch || state.gates.some((g) => g.status !== 'open' && !g.proxy && g.opened > launch.at && g.blocks.includes(id) && !g.inherited?.includes(id) && fits(g));
+};
+// What a human who closes the work must know was left out.
+const droppedAtRisk = (state) => {
+  const dropped = state.tickets.filter((t) => t.status === 'dropped' && t.risk !== 'normal');
+  return dropped.length ? ['Dropped at high risk:', ...dropped.map((t) => `  ${t.id} ${t.title}: ${t.notes.filter((n) => n.at >= t.moved).map((n) => n.text).join('; ')}`)] : [];
+};
+
+// Which of the verdicts that high risk owes are missing since the work last started, or null.
+function unchecked(ticket) {
+  if (!owesVerdicts(ticket)) return null;
+  const passed = latest(fresh(ticket).filter((e) => e.kind === 'review'), 'by').filter((e) => e.verdict !== 'changes');
+  const missing = HIGH_RISK_ROLES.filter((role) => !passed.some((e) => new RegExp(`^(xtremeflow:)?${role}(?=$|,| ?[[(])`).test(e.by)));
+  return missing.length ? `${ticket.risk} risk needs a passing verdict from ${missing.join(', ')} since its work last started, by that name alone or followed by a comma or a bracket. Only the human leaves one out: references/gates.md, Leaving out a high-risk check` : null;
+}
+
 // Which todo tickets may start now, and why the others must wait.
 function schedule(state) {
   const done = new Set(state.tickets.filter((t) => t.status === 'accepted').map((t) => t.id));
@@ -812,12 +852,14 @@ function moveTicket(root, state, t, to, opts) {
   if (to === 'dropped' && !opts.note) fail('dropping a ticket needs --note "<why>"');
   const [away] = to === 'dropped' ? limiting(root, state) : [];
   if (away) fail(`nothing is dropped while the human is away: park it with xf ticket set ${t.id} blocked --note "<why>". Once they are back: xf away end --slug ${away.slug}`);
+  if (to === 'dropped' && owesVerdicts(t) && !answeredFor(state, t.id, (g) => ['scope', 'quality'].includes(g.kind)))
+    fail(`${t.id} owes the high-risk verdicts, so after the launch it is dropped only on the human's answer: xf gate open scope --blocks ${t.id} --question "..."`);
   if (to === 'in-progress') return start(state, t);
   if (to === 'in-review') t.reviews += 1;
   if (to === 'accepted') {
     free(state, t);
-    const problem = unproven(t);
-    if (problem) fail(`${t.id} cannot be accepted: ${problem}`);
+    const problems = [unproven(t), unchecked(t)].filter(Boolean);
+    if (problems.length) fail(`${t.id} cannot be accepted: ${problems.join('; ')}`);
   }
   t.status = to;
   t.moved = now();
@@ -984,14 +1026,21 @@ const commands = {
         if (!/^[A-Za-z0-9][\w.-]*$/.test(id)) fail('ticket id must be letters, digits, dot, dash or underscore');
         if (s.tickets.some((t) => t.id === id)) fail(`ticket ${id} already exists`);
         if (!opts.title) fail('ticket add needs --title "..."');
-        s.tickets.push({ id, title: opts.title, type: 'build', risk: 'normal', deps: [], files: [], status: 'todo', ref: null, branch: null, reviews: 0, evidence: [], notes: [] });
+        s.tickets.push({ id, title: opts.title, type: 'build', risk: oneOf(opts.risk ?? s.risk, RISK, 'risk'), deps: [], files: [], status: 'todo', ref: null, branch: null, reviews: 0, evidence: [], notes: [] });
       }
       const t = ticketOf(s, id);
+      const asking = s.gates.find((g) => g.kind === 'launch' && g.status === 'open');
+      if (asking && (action === 'add' || (action === 'edit' && ['title', 'type', 'risk', 'deps', 'files'].some((name) => opts[name] !== undefined)) || (action === 'set' && [t.status, to].includes('dropped'))))
+        fail(`${asking.id} asks the human about this plan, so it stays as it is. To change it, first record that they reject it: xf gate resolve ${asking.id} --rejected --by <human> --note "<their words>". Then ask again`);
       const since = limiting(root, s).map((away) => away.since ?? away.from).sort()[0];
+      const { risk, type } = t;
       if (action === 'add' || action === 'edit') {
         if (opts.title) t.title = opts.title;
         if (opts.type) t.type = oneOf(opts.type, TICKET_TYPE, 'ticket type');
-        if (opts.risk) setRisk(root, s, t, opts.risk);
+        if (opts.risk && action === 'edit') setRisk(root, s, t, opts.risk);
+        const less = RISK.indexOf(t.risk) < RISK.indexOf(risk) || (owesVerdicts({ risk, type }) && !owesVerdicts(t));
+        if (action === 'edit' && less && !answeredFor(s, id, (g) => g.lowersRisk && g.status === 'approved'))
+          fail(`${id} was launched as ${type} at ${risk} risk, and only the human lowers that: xf gate open scope --lowers-risk --blocks ${id} --question "..."`);
         if (opts.deps !== undefined) t.deps = list(opts.deps);
         if (opts.files !== undefined) {
           if (since && action === 'edit') (t.released ??= []).push({ at: now(), files: t.files });
@@ -1039,7 +1088,7 @@ const commands = {
     update(root, slug, (s) => {
       const t = ticketOf(s, id);
       if (t.status !== 'in-review') fail(`${id} is ${t.status}: a verdict is recorded while the ticket is in review`);
-      const found = t.evidence.findLast((e) => e.verdict === 'changes' && e.by === opts.by)?.at;
+      const found = fresh(t).findLast((e) => e.verdict === 'changes' && e.by === opts.by)?.at;
       if (verdict === 'waived' && !s.gates.some((g) => g.id === opts.gate && ['security', 'quality'].includes(g.kind) && g.status === 'approved' && !g.proxy && g.opened > found && holds(g, id) && !g.inherited?.includes(id)))
         fail(`only the human waives a finding: --gate <id> must name an approved security or quality gate that holds ${id}, not only through files it shares, that was opened after the latest finding of ${opts.by}, and that they answered themselves`);
       t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, at: now() });
@@ -1055,15 +1104,18 @@ const commands = {
         if (!opts.question) fail('a gate needs --question "<the decision the human must make>"');
         const blocks = opts.blocks === 'all' ? ['*'] : list(opts.blocks).map((id) => ticketOf(s, id).id);
         const whole = WHOLE.includes(target);
+        const lowers = opts['lowers-risk'];
+        if (lowers && (target !== 'scope' || !blocks.length || blocks.includes('*'))) fail('--lowers-risk goes with a scope gate that names its tickets: --blocks <ids>');
         if (whole && s.gates.some((g) => g.kind === target && g.status === 'open')) fail(`a ${target} gate is already open`);
         const problems = target === 'launch' ? planProblems(s) : target === 'ship' ? [...(launched(s) ? [] : ['the ship gate follows an approved launch gate']), ...unsettled(s)] : [];
         if (problems.length) fail(problems.join('; '));
         if (opts.allow !== undefined && !whole) fail('--allow names the actions a launch gate asks for: to widen the mandate, open another launch gate');
         const asks = list(opts.allow).map((name) => (target === 'ship' ? oneOf(name, ['merge'], 'what a ship gate asks for') : oneOf(name, MANDATE, 'mandate action')));
-        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: opts.question, recommend: opts.recommend ?? null, blocks, ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
+        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: lowers ? `${opts.question} Approving this lets the agent lower the risk of ${blocks.join(', ')}, or change its type, so that xf no longer asks for the QA, review and security verdicts.` : opts.question, recommend: opts.recommend ?? null, blocks, ...(lowers && { lowersRisk: true }), ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
         s.gates.push(gate);
         if (whole) moveInitiative(s, 'waiting-human');
-        return say(whole ? `${gate.id}\nstatus: ${s.status}\nThe human answers here, or in a terminal of their own: ${confirmBy(root, slug)}` : gate.id);
+        if (lowers) return say(`${gate.id}\nAsk them this: ${gate.question}`);
+        return say(whole ? `${[gate.id, `status: ${s.status}`, ...(target === 'ship' ? droppedAtRisk(s) : [])].join('\n')}\nThe human answers here, or in a terminal of their own: ${confirmBy(root, slug)}` : gate.id);
       }
       if (action !== 'resolve') fail('usage: xf gate open <kind> ... | xf gate resolve <id> --approved|--rejected --by <human> --note "<their words>"');
       const gate = s.gates.find((g) => g.id === target) ?? fail(`no gate "${target}"`);
@@ -1209,7 +1261,8 @@ const commands = {
     update(root, slug, (s) => s.decisions.push({ at: now(), decision: pos[0], why: opts.why }));
   },
 
-  async run({ root, slug, opts, rest, exec }) {
+  async run({ root, slug, pos, opts, rest, exec }) {
+    if (pos.includes('+')) fail('xf-run takes one check and no chain');
     if (!exec) fail(`checks run through their own script, which hosts permit separately: node "${path.join(path.dirname(SELF), 'xf-run.mjs')}" --ticket <id> -- <command...>`);
     if (!rest.length || !opts.ticket) fail('usage: xf-run --ticket <id> [--label name] [--cwd dir] [--verbose] -- <command...>');
     ticketOf(read(root, slug), opts.ticket);
@@ -1361,15 +1414,55 @@ const commands = {
   },
 };
 
-async function main(argv, exec) {
-  const { pos: [name = 'help', ...pos], opts, rest } = parse(argv);
-  const command = opts.help ? commands.help : Object.hasOwn(commands, name) ? commands[name] : fail(`unknown command "${name}"\n\n${USAGE}`);
+const commandOf = ({ pos: [name = 'help'], opts }) =>
+  (opts.help ? commands.help : Object.hasOwn(commands, name) ? commands[name] : fail(`unknown command "${name}"\n\n${USAGE}`));
+
+async function execute(call, exec) {
+  const { pos: [name, ...pos], opts, rest } = call;
+  const command = commandOf(call);
   const root = findRoot(opts.dir ?? process.cwd());
   const isHook = ['context', 'guard', 'sign'].includes(name);
   const problem = command !== commands.help && !isHook && untrusted(root);
   if (problem) fail(problem);
   const needsSlug = command !== commands.help && !isHook && name !== 'init';
   await command({ root, pos, opts, rest, exec, slug: needsSlug ? resolveSlug(root, opts.slug) : undefined });
+}
+
+async function main(argv, exec) {
+  const parts = [[]];
+  for (const arg of argv) {
+    if (arg === '+' && !exec) parts.push([]);
+    else parts.at(-1).push(arg);
+  }
+  if (parts.length === 1) return execute(parse(argv), exec);
+
+  // What is written wrong is refused before anything runs.
+  const calls = parts.map((part, i) => {
+    try {
+      const call = parse(part);
+      const [name, action] = call.pos;
+      if (!name) fail('it names no command (a + that stands alone separates commands)');
+      if (ALONE.includes(name)) fail(`${name} does not go in a chain`);
+      // A host may ask the human before it, and must see it.
+      if (i && name === 'gate' && action === 'resolve') fail('gate resolve goes first in a chain');
+      commandOf(call);
+      return call;
+    } catch (error) {
+      return fail(`command ${i + 1} of ${parts.length}: ${error.message}\nnothing ran`);
+    }
+  });
+  let { slug, dir } = calls[0].opts;
+  for (const [i, call] of calls.entries()) {
+    const [name, target] = call.pos;
+    try {
+      await execute({ ...call, opts: { slug, dir, ...call.opts } });
+    } catch (error) {
+      fail(`${error.message}\ncommand ${i + 1} of ${calls.length} (${name}) failed: those before it stand, those after it did not run`);
+    }
+    if (name === 'init') slug = target;
+    // The rules compare times, so no two commands share one.
+    for (const end = Date.now(); Date.now() === end;);
+  }
 }
 
 // `exec` is set only by xf-run.mjs: it is what allows a command to be executed.

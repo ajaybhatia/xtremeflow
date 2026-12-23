@@ -8,6 +8,36 @@ XtremeFlow is an engineering harness for coding agents, packaged as a skill. It 
 
 It has been run on Claude Code, Antigravity and OpenCode. Codex support is written from its documentation and has not been run yet. Any other agent that reads `AGENTS.md` gets the workflow without the role agents. It keeps tickets and pull requests in the tracker you already use.
 
+## Quick start
+
+1. **Install it.** In your project's folder (you need Node.js 20 or later and git):
+
+   ```sh
+   npx skills add ajaybhatia/xtremeflow
+   ```
+
+2. **Restart your agent**, so that it finds the skill.
+3. **Activate it, once per project.** Tell your agent:
+
+   > Activate XtremeFlow in this repository.
+
+   From then on it uses XtremeFlow for software work without being asked.
+4. **Give it your first prompt.** For a new project, start from the plan:
+
+   > I want to build a booking app for a small hair salon. Customers book online, and staff see the day's appointments. Start with the plan: ask me what you need to know, write down the requirements and the design, and break the work into tickets. Build nothing until I approve.
+
+   In a project that already has code, just ask for what you want:
+
+   > Add a CSV export to the orders page.
+
+   The agent shows you a plan and waits. Answer in the chat, in your own words:
+
+   > Approved. You may commit, push and open a pull request.
+
+   It then works on its own, and asks you once more before it merges.
+
+More prompts are under [Using it](#using-it).
+
 ## Why
 
 Left alone, a coding agent tends to start typing before the problem is understood, mark its own work as done, and tell you the tests pass without having run them. Asking it to "be careful" does not change that. XtremeFlow changes it with three things:
@@ -75,7 +105,9 @@ If your Claude Code does not know `--marketplace`, use two steps: `/plugin marke
 
 The plugin brings the skill, the six role agents and the hooks.
 
-### Make agents use it without being asked
+### Activate it in a project
+
+Installing makes the skill available. Activating makes your agent use it without being asked. Do it once in each project, by telling your agent "Activate XtremeFlow in this repository", or by running the script yourself:
 
 ```sh
 node .agents/skills/xtremeflow/scripts/activate.mjs
@@ -95,9 +127,69 @@ The path above is where the skills CLI puts a project install. With `-g` it is `
 
 If you installed only the Claude Code plugin, Claude Code needs none of this: the plugin's hooks already load the skill. To add the `AGENTS.md` block for other agents, ask Claude Code to "activate XtremeFlow in this repository". It runs the same script from the plugin's own folder.
 
-## What using it looks like
+## Using it
 
-A small request stays small. This is a real run in a test project, from the one-line prompt "The add function in math.js should be called sum. Rename it." The agent loaded the skill by itself, chose the Quick track, and answered:
+There are no commands to learn: say what you want, and the agent picks the size of the process.
+
+### Start a new project from a plan
+
+Make a folder, run `git init` in it, install and activate XtremeFlow as above, and commit that. Then send a first prompt like this one. Replace what is in brackets, and leave out what you don't know yet: the agent asks.
+
+```text
+I want to build [what it is] for [who uses it].
+
+It must be able to:
+- [the most important thing]
+- [the next one]
+
+Not now: [what can wait].
+Technology: [what you want to use, or "recommend something and say why"].
+We are done when: [how you will know that it works].
+
+Start with the plan. Ask me what you need to know, with your recommendation for
+each question. Then write the requirements and the design, break the work into
+tickets, and show me the plan. Build nothing until I approve it.
+```
+
+What happens next:
+
+1. It asks its questions. Answer them, or say "Go with your recommendations."
+2. It shows you the plan: the tickets, their order, how each is proven, the risks, and what it wants to do without asking. Change what you don't like: "Do the login later, and start with the calendar."
+3. You approve: "Approved. You may commit." From here it builds, tests and reviews ticket by ticket.
+4. It shows you the result and asks before it merges.
+
+Already have a plan or a specification? "Read docs/plan.md, tell me what is missing or unclear, then break it into tickets and show me the plan."
+
+A large project is delivered in parts. When one is finished: "Plan the next part."
+
+### Other prompts
+
+| You want to | Say, for example |
+|---|---|
+| Fix something small | "The date on the order list shows 1970 when an order has no date. It should show a dash." |
+| Build a feature | "Add `shop import <file>`: it reads a CSV and updates the stock. If a row is bad, nothing is imported." |
+| Find a bug | "The nightly export crashes since Monday. Find out why and fix it." |
+| Get a plan only | "Plan how we would add PayPal. Break it into tickets, and build nothing yet." |
+| Work on an issue | "Work on issue 42." |
+| Review code | "Review pull request 17." |
+| Go on after a break | "Continue." |
+| Ask where it stands | "What is the status, and what is waiting for me?" |
+| Leave it working | "I'm away until 8 tomorrow. Decide for me until then. You may commit and push." |
+
+If you have not activated it in this project, name it: "Use xtremeflow to add a CSV export."
+
+When it asks for your approval, type the answer in the chat. A choice you click in a dialog does not count:
+
+| You mean | Say, for example |
+|---|---|
+| Yes, and it may do these things alone | "Approved. You may commit, push and open a pull request." |
+| Yes, but only on this computer | "Approved. You may commit, and push nothing." |
+| Not like this | "No. Leave out the Excel format, and show me the plan again." |
+| Finish it | "Yes, merge it." |
+| Finished, but do not merge | "Approved, but don't merge. I'll do that myself." |
+| Stop | "Stop here. We'll go on tomorrow." |
+
+A small request stays small. stays small. This is a real run in a test project, from the one-line prompt "The add function in math.js should be called sum. Rename it." The agent loaded the skill by itself, chose the Quick track, and answered:
 
 > I renamed `add` to `sum` in `math.js` and updated the import and calls in `app.js` and `math.test.js`. `npm test` passes (1 of 1), and no references to `add` remain in those three files. I didn't run `app.js` itself, and nothing is committed.
 
@@ -176,6 +268,7 @@ The rules above are not left to the agent's memory. A small script, `xf`, holds 
 - no delivery before the launch gate is approved by a named person, or by the approver you left in charge;
 - no ticket starts before its dependencies are accepted, or while another ticket holds the same files;
 - no ticket is accepted until its checks have passed and its reviewers have approved the code as it now stands. Proof from before a fix does not count;
+- no high-risk `build` or `ops` ticket is accepted without a passing verdict from QA, the reviewer and security, unless you waive one at a gate;
 - no reviewer's objection is set aside except by you, at a gate that was opened after that objection;
 - no more than two fix cycles on a ticket without your say. While you are away, the approver can add one;
 - no finish before every ticket is accepted or dropped with a reason, and the ship gate is approved.

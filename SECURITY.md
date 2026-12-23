@@ -45,7 +45,7 @@ Tests cover all of this section. Live, one unattended away has been run on OpenC
 - **Antigravity.** `xf` reads the conversation's transcript and the history of prompts you typed, and an answer must be in both. The transcript alone does not tell you from `agy -p`. Neither format is documented, and one `xf` does not know is a refusal. Text you pasted counts as typed there, because the history does not mark it. Tracker comments are not read.
 - **All others.** `xf` takes your answer on the agent's word and records in the gate's `checked` field that nothing was checked. While you are away it takes none: only `xf confirm` begins an away, ends it or answers a gate for you. An approver's ruling comes from a file that the agent writes. `xf` cannot tell whether an approver wrote it, says so in the terms before you leave, and marks the ruling in the report you get.
 
-If you want the permission prompt to be your signature there, leave `xf gate resolve` out of the allow rule.
+If you want the permission prompt to be your signature there, have the agent's host ask for every command that contains `gate resolve`.
 
 The protections that hold against an agent that misbehaves are outside this skill: branch protection, required reviews, a token that reaches one repository and expires, and a sandbox with limited network access. Put those in place before you leave an agent running on its own.
 
