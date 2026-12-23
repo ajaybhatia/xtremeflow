@@ -35,6 +35,8 @@ const WHERE = [...AGENT_SHELL, 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CONFIG_DIR', 'C
 const TRACK = ['standard', 'full'];
 const RISK = ['normal', 'high', 'critical'];
 const VERDICT = ['approve', 'changes', 'waived'];
+// Who must have passed a build or ops ticket of high or critical risk.
+const HIGH_RISK_ROLES = ['xf-qa', 'xf-reviewer', 'xf-security'];
 const MOVES = {
   todo: ['in-progress', 'blocked', 'dropped'],
   'in-progress': ['in-review', 'todo', 'blocked', 'dropped'],
@@ -49,10 +51,16 @@ const SETTLED = ['accepted', 'dropped'];
 // Gates that hold the whole initiative: opening one makes it wait, resolving it ends the wait.
 const WHOLE = ['launch', 'ship'];
 const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help']);
+// The human's own command, the hooks, and the one that executes.
+const ALONE = ['confirm', 'context', 'guard', 'sign', 'run'];
 const LOG_LIMIT = 256 * 1024;
 const TAIL_LINES = 40;
 
 const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
+xf <command> + <command> + ...       several in one call, in order; the first failure stops the rest
+             a --slug or --dir on the first, and the slug of an init, hold for those after it
+             a + inside an argument is text; an option whose whole value is + is written --note=+
+             never in a chain: ${ALONE.join(', ')}; and none answers a gate that it opened
 
   init <slug> --title "..." [--track ${TRACK.join('|')}] [--risk ${RISK.join('|')}]
   set [--title ..] [--track ..] [--risk ..] [--tracker kind:project] [--parent ref]
@@ -66,6 +74,8 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
              claims the whole tree, so it runs alone
   ticket edit <id> [same options as add] [--branch b]
   ticket set <id> <${Object.keys(MOVES).join('|')}> [--branch b] [--note ".."]
+             accepting a build or ops ticket of high or critical risk needs a passing verdict from
+             each of ${HIGH_RISK_ROLES.join(', ')}: their --by begins with that name
   ticket reopen <id> --note ".."     an accepted ticket turned out to be wrong
   next [--json]                      tickets that may start now
   review <ticket> <${VERDICT.join('|')}> --by <reviewer> --note "<findings and rulings>"
@@ -143,7 +153,7 @@ function parse(argv) {
     }
     const [name, inline] = own[i].slice(2).split(/=(.*)/s);
     if (!OPTIONS.has(name)) fail(`unknown option --${name}: \`xf help\` lists them`);
-    opts[name] = FLAGS.has(name) || (inline ?? own[++i] ?? fail(`--${name} needs a value`));
+    opts[name] = FLAGS.has(name) || (inline ?? own[++i] ?? fail(`--${name} needs a value (a + that stands alone separates commands: as a value, write --${name}=+)`));
   }
   return { pos, opts, rest: cut < 0 ? [] : argv.slice(cut + 1) };
 }
@@ -770,6 +780,14 @@ function unproven(ticket) {
   return against.length ? `${against.join(', ')} asked for changes` : null;
 }
 
+// Which of the verdicts that high risk owes are missing since the work last started, or null.
+function unchecked(ticket) {
+  if (ticket.risk === 'normal' || !['build', 'ops'].includes(ticket.type)) return null;
+  const passed = latest(fresh(ticket).filter((e) => e.kind === 'review'), 'by').filter((e) => e.verdict !== 'changes');
+  const missing = HIGH_RISK_ROLES.filter((role) => !passed.some((e) => new RegExp(`^(xtremeflow:)?${role}(?![\\w-])`).test(e.by)));
+  return missing.length ? `${ticket.risk} risk needs a passing verdict from ${missing.join(', ')} since its work last started. Only the human leaves one out: references/gates.md, Leaving out a high-risk check` : null;
+}
+
 // Which todo tickets may start now, and why the others must wait.
 function schedule(state) {
   const done = new Set(state.tickets.filter((t) => t.status === 'accepted').map((t) => t.id));
@@ -816,8 +834,8 @@ function moveTicket(root, state, t, to, opts) {
   if (to === 'in-review') t.reviews += 1;
   if (to === 'accepted') {
     free(state, t);
-    const problem = unproven(t);
-    if (problem) fail(`${t.id} cannot be accepted: ${problem}`);
+    const problems = [unproven(t), unchecked(t)].filter(Boolean);
+    if (problems.length) fail(`${t.id} cannot be accepted: ${problems.join('; ')}`);
   }
   t.status = to;
   t.moved = now();
@@ -918,6 +936,9 @@ function awayReport(state) {
 const hookInput = () => (isatty(0) ? {} : JSON.parse(fs.readFileSync(0, 'utf8')));
 
 // ---------- commands ----------
+
+// The gates that this process opened, by the time they were: a chain must not answer its own.
+const openedHere = new Set();
 
 const commands = {
   init({ root, pos, opts }) {
@@ -1062,12 +1083,14 @@ const commands = {
         const asks = list(opts.allow).map((name) => (target === 'ship' ? oneOf(name, ['merge'], 'what a ship gate asks for') : oneOf(name, MANDATE, 'mandate action')));
         const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: opts.question, recommend: opts.recommend ?? null, blocks, ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
         s.gates.push(gate);
+        openedHere.add(gate.opened);
         if (whole) moveInitiative(s, 'waiting-human');
         return say(whole ? `${gate.id}\nstatus: ${s.status}\nThe human answers here, or in a terminal of their own: ${confirmBy(root, slug)}` : gate.id);
       }
       if (action !== 'resolve') fail('usage: xf gate open <kind> ... | xf gate resolve <id> --approved|--rejected --by <human> --note "<their words>"');
       const gate = s.gates.find((g) => g.id === target) ?? fail(`no gate "${target}"`);
       if (gate.status !== 'open') fail(`${gate.id} is already ${gate.status}`);
+      if (openedHere.has(gate.opened)) fail(`${gate.id} was opened in this same chain, so nobody has answered it yet: present it and end your turn`);
       if (!opts.by && !opts.proxy) fail('record who decided: --by <human>. Only a human resolves a gate, or an approver while they are away: --proxy xf-approver');
       if (!opts.note) fail(opts.proxy ? 'say why: --note "<why>"' : 'quote the human\'s answer: --note "<their words>"');
       const decided = ['by', 'link', 'approved', 'rejected', 'allow', 'max-writers', 'max-fix-cycles'].filter((name) => opts[name] !== undefined);
@@ -1209,7 +1232,8 @@ const commands = {
     update(root, slug, (s) => s.decisions.push({ at: now(), decision: pos[0], why: opts.why }));
   },
 
-  async run({ root, slug, opts, rest, exec }) {
+  async run({ root, slug, pos, opts, rest, exec }) {
+    if (pos.includes('+')) fail('xf-run takes one check and no chain');
     if (!exec) fail(`checks run through their own script, which hosts permit separately: node "${path.join(path.dirname(SELF), 'xf-run.mjs')}" --ticket <id> -- <command...>`);
     if (!rest.length || !opts.ticket) fail('usage: xf-run --ticket <id> [--label name] [--cwd dir] [--verbose] -- <command...>');
     ticketOf(read(root, slug), opts.ticket);
@@ -1361,15 +1385,53 @@ const commands = {
   },
 };
 
-async function main(argv, exec) {
-  const { pos: [name = 'help', ...pos], opts, rest } = parse(argv);
-  const command = opts.help ? commands.help : Object.hasOwn(commands, name) ? commands[name] : fail(`unknown command "${name}"\n\n${USAGE}`);
+const commandOf = ({ pos: [name = 'help'], opts }) =>
+  (opts.help ? commands.help : Object.hasOwn(commands, name) ? commands[name] : fail(`unknown command "${name}"\n\n${USAGE}`));
+
+async function execute(call, exec) {
+  const { pos: [name, ...pos], opts, rest } = call;
+  const command = commandOf(call);
   const root = findRoot(opts.dir ?? process.cwd());
   const isHook = ['context', 'guard', 'sign'].includes(name);
   const problem = command !== commands.help && !isHook && untrusted(root);
   if (problem) fail(problem);
   const needsSlug = command !== commands.help && !isHook && name !== 'init';
   await command({ root, pos, opts, rest, exec, slug: needsSlug ? resolveSlug(root, opts.slug) : undefined });
+}
+
+async function main(argv, exec) {
+  const parts = [[]];
+  for (const arg of argv) {
+    if (arg === '+' && !exec) parts.push([]);
+    else parts.at(-1).push(arg);
+  }
+  if (parts.length === 1) return execute(parse(argv), exec);
+
+  // What is written wrong is refused before anything runs.
+  const calls = parts.map((part, i) => {
+    try {
+      const call = parse(part);
+      const [name] = call.pos;
+      if (!name) fail('it names no command (a + that stands alone separates commands)');
+      if (ALONE.includes(name)) fail(`${name} does not go in a chain`);
+      commandOf(call);
+      return call;
+    } catch (error) {
+      return fail(`command ${i + 1} of ${parts.length}: ${error.message}\nnothing ran`);
+    }
+  });
+  let { slug, dir } = calls[0].opts;
+  for (const [i, call] of calls.entries()) {
+    const [name, target] = call.pos;
+    try {
+      await execute({ ...call, opts: { slug, dir, ...call.opts } });
+    } catch (error) {
+      fail(`${error.message}\ncommand ${i + 1} of ${calls.length} (${name}) failed: those before it stand, those after it did not run`);
+    }
+    if (name === 'init') slug = target;
+    // The rules compare times, so no two commands share one.
+    for (const end = Date.now(); Date.now() === end;);
+  }
 }
 
 // `exec` is set only by xf-run.mjs: it is what allows a command to be executed.

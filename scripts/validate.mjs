@@ -90,6 +90,7 @@ const usage = xf.stdout;
 const commands = new Set([...usage.matchAll(/^ {2}([a-z-]+)/gm)].map(([, name]) => name));
 const options = new Set(usage.match(/--[a-z-]+/g));
 const choices = (pattern) => usage.match(pattern)[1].split('|');
+const alone = usage.match(/never in a chain: ([a-z, -]+)/)[1].split(', ');
 const values = [
   [/^gate open ([a-z-]+)/, choices(/gate open <([a-z|-]+)>/)],
   [/^set-status ([a-z-]+)/, choices(/set-status <([a-z|-]+)>/)],
@@ -99,8 +100,12 @@ const values = [
 const shown = { ...text, 'README.md': read(ROOT, 'README.md'), 'hooks/session-start.md': read(ROOT, 'hooks/session-start.md') };
 for (const [file, body] of Object.entries(shown)) {
   const code = (body.match(/```[\s\S]*?```|`[^`\n]+`/g) ?? []).join('\n');
-  for (const [, command, rest] of code.matchAll(/(?:^|[\s`(])xf ([a-z-]+)([^`\n]*)/gm)) {
-    const call = `xf ${command}${rest}`.trim();
+  // A line that begins with + goes on the call above it.
+  const calls = code.replace(/\n\s*(?=\+ )/g, ' ').matchAll(/(?:^|[\s`(])xf ([a-z-]+[^`\n]*)/gm);
+  for (const [i, part, all] of [...calls].flatMap(([, line]) => line.split(/\s\+(?=\s|$)(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((part, i, all) => [i, part.trim(), all]))) {
+    const [, command, rest] = part.match(/^(\S*)(.*)$/);
+    const call = `${i ? '+' : 'xf'} ${part}`;
+    check(all.length === 1 || !alone.includes(command), `${file}: "${call}" does not go in a chain`);
     check(commands.has(command), `${file}: "${call}" is not an xf command`);
     for (const option of rest.split(' -- ')[0].match(/--[a-z-]+/g) ?? []) check(options.has(option), `${file}: "${call}" uses ${option}, which xf does not have`);
     for (const [pattern, allowed] of values) {

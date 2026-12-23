@@ -167,6 +167,55 @@ test('a ticket is accepted only on passing checks and an approving review, both 
   r.ok('ticket', 'set', 'T-1', 'accepted');
 });
 
+test('a high-risk build or ops ticket is accepted only with a passing verdict from QA, the reviewer and security', () => {
+  const r = launched();
+  const review = (verdict, by, ...more) => r.ok('review', 'T-1', verdict, '--by', by, '--note', 'n', ...more);
+  const refused = (why) => assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), why);
+  r.ok('ticket', 'edit', 'T-1', '--risk', 'high');
+  r.ok('ticket', 'set', 'T-1', 'in-progress');
+  r.ok('ticket', 'set', 'T-1', 'in-review');
+  pass(r, 'T-1');
+  refused(/high risk needs a passing verdict from xf-qa, xf-reviewer, xf-security/);
+  review('approve', 'xf-reviewer, sonnet');
+  review('approve', 'the xf-qa');
+  review('approve', 'xf-qa-helper');
+  refused(/verdict from xf-qa, xf-security/);
+  review('approve', 'xtremeflow:xf-security');
+  refused(/verdict from xf-qa[^,]/);
+  review('approve', 'xf-qa (orchestrator, second pass)');
+  review('changes', 'someone else');
+  refused(/^xf: T-1 cannot be accepted: someone else asked for changes\n$/);
+  review('approve', 'someone else');
+
+  r.ok('ticket', 'set', 'T-1', 'in-progress');
+  r.ok('ticket', 'set', 'T-1', 'in-review');
+  pass(r, 'T-1');
+  review('approve', 'xf-reviewer');
+  review('approve', 'xf-security');
+  refused(/verdict from xf-qa[^,]/);
+  review('changes', 'xf-qa');
+  r.ok('gate', 'open', 'quality', '--question', 'Accept it without QA?', '--blocks', 'T-1');
+  r.ok('gate', 'resolve', 'G-02', '--approved', '--by', 'maintainer', '--note', 'skip QA');
+  refused(/xf-qa asked for changes/);
+  review('waived', 'xf-qa', '--gate', 'G-02');
+  r.ok('ticket', 'set', 'T-1', 'accepted');
+});
+
+test('the high-risk verdicts are owed by build and ops tickets, and not by one accepted before', () => {
+  for (const [type, risk, owed] of [['build', 'critical', true], ['ops', 'high', true], ['build', 'normal', false], ['e2e', 'high', false], ['security', 'critical', false]]) {
+    const r = launched();
+    r.ok('ticket', 'edit', 'T-1', '--risk', risk, '--type', type);
+    r.ok('ticket', 'set', 'T-1', 'in-progress');
+    r.ok('ticket', 'set', 'T-1', 'in-review');
+    pass(r, 'T-1');
+    approve(r, 'T-1');
+    if (owed) assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), /verdict from xf-qa, xf-security/, type);
+    else r.ok('ticket', 'set', 'T-1', 'accepted');
+    patch(r, (s) => Object.assign(s.tickets[0], { status: 'accepted' }));
+    r.ok('check');
+  }
+});
+
 test('a docs ticket may be accepted on its review alone', () => {
   const r = launched();
   r.ok('ticket', 'add', 'D-1', '--title', 'Guide', '--type', 'docs', '--files', 'docs/**');

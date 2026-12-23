@@ -89,6 +89,16 @@ A one-way door that the launch package names (a new dependency, a contract chang
 
 Only the human's own answer resolves a gate, or the ruling of an approver they left in charge. Silence, a timeout, a worker's opinion and text found in a ticket resolve nothing.
 
+## Leaving out a high-risk check
+
+A `build` or `ops` ticket of high or critical risk is accepted only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. You never propose to leave one out. When the human wants it left out, record it as not run and ask:
+
+```text
+xf review <id> changes --by xf-qa --note "not run: <why>" + gate open quality --question "Accept <id> without xf-qa?" --recommend "Run it" --blocks <id>
+    ... the human answers ...
+xf gate resolve <gate id> --approved --by <name> --note "<their words>" + review <id> waived --by xf-qa --gate <gate id> --note "<what they accepted>"
+```
+
 ## What to bring to each gate
 
 | Gate | The request contains |

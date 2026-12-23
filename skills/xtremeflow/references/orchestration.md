@@ -22,7 +22,7 @@ Use the first of these that the host offers. `references/hosts.md` has the speci
 1. **A named role agent**: `xf-<role>`, or `xtremeflow:xf-<role>` when XtremeFlow is installed as a plugin. Where none exist, go to 2: creating them is activation, which the human asks for (`references/hosts.md`).
 2. **A generic subagent**, given the body of `roles/xf-<role>.md` as the opening of its prompt, then the contract.
 3. **A companion agent**: another vendor's CLI run as the worker, when the mandate allows `companion-agents`.
-4. **Yourself, in sequence**, on a host with no subagents. Independence then rests on a separate pass: finish the implementation, set its reasoning aside, and review the diff cold against `references/review.md`. Record it as what it was: `xf review <id> approve --by "orchestrator, second pass" --note "..."`.
+4. **Yourself, in sequence**, on a host with no subagents. Independence then rests on a separate pass: finish the implementation, set its reasoning aside, and review the diff cold against `references/review.md`. Record it as what it was, under the role it stands for, with a pass of its own for each role the ticket owes: `xf review <id> approve --by "xf-reviewer (orchestrator, second pass)" --note "..."`.
 
 ## The task contract
 

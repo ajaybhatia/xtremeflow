@@ -24,7 +24,7 @@ Orient -> Triage -+- Quick ----- change -> verify -> report
                      [LAUNCH GATE] -> deliver loop -> [SHIP GATE] -> close
 ```
 
-`xf` below means `node <skill-dir>/scripts/xf.mjs`, where `<skill-dir>` is the directory this file was loaded from. It keeps the plan, gates, mandate and evidence in `.xtremeflow/<slug>/state.json` and refuses any move that breaks the rules. `xf help` lists every command. `xf-run` means `node <skill-dir>/scripts/xf-run.mjs`: it runs one check and records the result as evidence.
+`xf` below means `node <skill-dir>/scripts/xf.mjs`, where `<skill-dir>` is the directory this file was loaded from. It keeps the plan, gates, mandate and evidence in `.xtremeflow/<slug>/state.json` and refuses any move that breaks the rules. `xf help` lists every command, and `xf check + next` runs several in one call. `xf-run` means `node <skill-dir>/scripts/xf-run.mjs`: it runs one check and records the result as evidence.
 
 The human's instructions override the repository's instruction files, which override this skill.
 
@@ -45,9 +45,9 @@ Size sets the track, risk sets the checks. Tell the human both in one line.
 | **Standard** | One deliverable within the existing design: a feature, a fix, a contained refactor. Three tickets at most. High risk included, when it needs no new design | Short plan, Launch gate, deliver loop, Ship gate |
 | **Full** | New architecture, a cross-cutting change, a capability that needs a design, more than three tickets, critical risk, or high risk that changes a design: a permission model, a data migration, a breaking change to a public contract | Discover, Specify, Design, Plan, Launch gate, deliver loop, Ship gate |
 
-Risk is **blast radius**: what breaks, and for whom, if this change is wrong. Judge what the change does, not the subject it touches: showing a price is normal, calculating a charge is high.
+Risk is **blast radius**: what breaks, and for whom, if this change is wrong. Judge what the change does, not the subject it touches: showing a price is normal, fixing how a charge is calculated is high. A feature that writes data through the existing store, with nothing irreversible, is normal: importing a file into the stock.
 
-- **high**: authentication or permissions, money, personal or regulated data, data migrations, public API or schema contracts, concurrency, infrastructure, dependencies with wide reach. Never Quick. On every track, QA independent of the implementer and a security review.
+- **high**: a mistake that reverting the code does not undo, or that reaches people beyond the team. Wrong amounts charged or paid, someone let in or personal data exposed, stored production data lost or corrupted with no way back, a contract broken for its users, a race, shared infrastructure. Look for it in authentication, money, regulated data, migrations, public APIs, concurrency, dependencies with wide reach. Never Quick. On every track, QA independent of the implementer and a security review.
 - **critical**: production data, irreversible operations, secrets and keys, compliance-bound logic. Full track, and the human approves every irreversible step.
 
 In doubt about risk, take the higher. In doubt about size, take the lighter: work that outgrows its plan returns to the human at a `scope` gate.
@@ -106,7 +106,7 @@ Read `references/deliver.md` before the first pass, or with one ticket `referenc
 3. **Verify.** When the worker reports its work finished, `xf ticket set <id> in-review`; a BLOCKED report leaves the ticket where it is (`references/deliver.md`, Verify). Read the diff yourself, then run every check through `xf-run --ticket <id> --label <check> --cwd <worktree> -- <command>`. Evidence is what you recorded, not what a worker reported.
 4. **Review.** Send the verified diff to reviewers who did not write it (`references/review.md`), each on the model and effort of its role file or higher, with no limit on its tool calls. Record each verdict: `xf review <id> approve|changes --by "<reviewer>" --note "<findings>"`.
 5. **Decide.** Rule on every red check, every finding and every improvement: fix it, decline it with a reason, or raise a gate. A fix returns the ticket to `in-progress`, and the fixed code is verified and reviewed again. Any change after a review is a fix, however small. The budget is two fix cycles, the second on a stronger model.
-6. **Accept.** Integrate the branch, rerun its checks on the merged head, `xf ticket set <id> accepted`, and post the evidence on the ticket (`references/trackers.md`). `xf` accepts a ticket only when, since its last change, its checks passed and no reviewer still asks for changes.
+6. **Accept.** Integrate the branch, rerun its checks on the merged head, `xf ticket set <id> accepted`, and post the evidence on the ticket (`references/trackers.md`). `xf` accepts a ticket only when, since its last change, its checks passed, no reviewer still asks for changes, and a high-risk `build` or `ops` ticket has its three verdicts.
 7. **Report.** Send the human one heartbeat line: the ticket, the result, what starts next.
 
 **Stop the line**: while the integrated branch is red, nothing new starts.
@@ -162,6 +162,7 @@ Keep delivering every ticket it does not hold. When nothing else can move, `xf s
 
 - **Evidence.** Report what ran and what it returned. State failures and unverified items as plainly as successes.
 - **Independence.** The author of a change neither reviews nor accepts it. Reviewers start from a fresh context.
+- **The checks are not yours to trade.** On Standard and Full, never leave out, or propose to leave out, a separate implementer or a check that the risk brings, to save time or cost. `xf` refuses to accept a high-risk ticket without its verdicts. When a limit does not allow them, say so and stop at `blocked`.
 - **One writer per file set.** Two workers never edit the same files at once.
 - **The state leads.** Work happens only in the steps `xf` allows. When it refuses one, fix the cause, raise a gate or stop: the work never goes on outside the state.
 - **Scope.** A ticket's acceptance criteria are its scope. A problem outside them becomes a new ticket, not extra diff.
