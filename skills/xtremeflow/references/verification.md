@@ -38,7 +38,9 @@ Every run is recorded by the orchestrator with `xf-run --ticket <id> --label <la
 | `ops` | The dry run or plan, the pipeline run, the rollback rehearsal | What changes in which environment, and the rollback steps |
 | `docs` | The docs build or link check, where the repository has one | The pages changed, and the behaviour each now describes |
 
-Artifacts live under `.xtremeflow/<slug>/evidence/<ticket>/` and are attached to the ticket (`references/trackers.md`). Attach a link with `xf evidence add --ticket <id> --link <url> --label <name>`, or a note with `--note "<text>"` for what no command can show. A link or a note adds to the record; it does not replace a passing run.
+A `build` screen that changes data owes tests before review: focus after confirm, cancel and error; a lost answer or reload; no stale confirm step or message; a long name with `$&` at 360 px.
+
+Artifacts live under `.xtremeflow/<slug>/evidence/<ticket>/` and are attached to the ticket (`references/trackers.md`). Attach a link with `xf evidence add --ticket <id> --link <url> --label <name>`, or a note with `--note "<text>"` for what no command can show. The evidence comment links any test case document. A link, note or document never replaces a passing run.
 
 ## QA: an independent proof
 
@@ -63,6 +65,12 @@ A journey is a user goal from entry to outcome, with its main failure path. Cove
 - Wait on what the user would see.
 - Create the data the journey needs, and remove it afterwards.
 - Run against the integrated build, never against production.
+- Run browser tests with reduced motion (Playwright: `reducedMotion: "reduce"`); the app honours `prefers-reduced-motion`.
+- Repeat a new browser test before accepting it (Playwright: `--repeat-each`).
+
+## The test case document
+
+Its ticket adds a check in the repository's language, run through `xf-run`, that collects `<slug>/AC-n.m` ids from the tests and fills in or compares each criterion's tests. It also fills in **Latest result** with the commit it ran on; never write that by hand. Fill in and commit before the final run, which only compares. It fails on a criterion without test or reason, a named test that does not exist, an id of this slug that no criterion has, or a test-file pattern matching nothing. Agents write only manual steps and judge gaps. Compare its criteria with the PRD once: the check cannot read it. "Proven by tests" means passed in the latest recorded run on the commit to ship: take the Ship report's counts from that run, not from the document's text.
 
 ## Red and flaky checks
 

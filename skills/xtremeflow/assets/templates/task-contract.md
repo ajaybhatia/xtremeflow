@@ -13,6 +13,8 @@ Standards to read there: <`references/craft.md`, and where the ticket calls for 
 
 <The PRD and design paragraphs that bear on this ticket. Decisions already made. Code to read first, by path.>
 
+<Only with a test case document:> Test case document: `<path>`. Each new test names its `<slug>/AC-n.m`.
+
 ## Entry points
 
 <Only when the ticket adds one.> Bound each expensive operation behind it that meets the condition in `references/security.md`, Expensive operations. Prove each protection on it through the real constructor (`references/verification.md`, What makes a test count).

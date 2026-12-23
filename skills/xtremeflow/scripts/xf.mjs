@@ -1340,6 +1340,8 @@ const commands = {
     if (state.status !== 'delivering') say(`(initiative is ${state.status}; tickets start only while delivering)`);
     say(start.length ? start.map((t) => `start ${t.id}  [${t.type}, ${t.risk}]  ${t.title}${bracketed(assigned(t))}`).join('\n') : 'nothing can start now');
     for (const w of wait) say(`wait  ${w.id}  ${w.why}${bracketed(assigned(ticketOf(state, w.id)))}`);
+    if (state.status === 'delivering' && count(state, 'accepted') && start.length && !state.tickets.some((t) => moving(t) && !t.held) && !state.gates.some((g) => g.status === 'open'))
+      say('a good moment to start a fresh context, unless this one is new: first post the evidence and hand-off notes, and record where to pick up (xf set --next)');
   },
 
   review({ root, slug, pos, opts }) {

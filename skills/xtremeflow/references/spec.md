@@ -15,6 +15,8 @@ Requirements are numbered, `R-1`, `R-2`, and each has acceptance criteria, `AC-1
 
 Non-functional requirements carry numbers: the latency budget, the load, the availability, the accessibility level. "Fast" and "secure" are not requirements.
 
+Ask once who outside the team tests or signs off, in which format (**Rollout**). Nobody: no test case document.
+
 Done when every requirement has criteria a test can check and the non-goals are listed.
 
 ## Research before deciding

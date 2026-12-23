@@ -16,6 +16,10 @@ Status: <ready to merge | merged | released>
 |---|---|---|
 | R-1 <name> | <yes | partly | no> | <ticket and check> |
 
+<With a test case document:> Criteria: <n> proven by tests, <n> manual only, <n> not covered.
+
+<Where `xf usage` reads it:> Usage, estimated: <tokens>.
+
 ## Verification on the final commit `<sha>`
 
 <the table of final runs>
