@@ -91,7 +91,8 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
   away start --note "<their words>"  their answer to the terms: an approver now decides for them
   away end                           the human is back: they have sent a message since they left
   away report                        markdown: what waits, what was decided, the tickets
-  can <action>                       exit 0 when the mandate allows the action, or the standing ship approval this merge
+  can <action>                       exit 0 when the mandate allows the action. For merge, the latest ship gate
+             that asked for it decides instead, unless a launch was approved after it
   decide "<decision>" --why "<reason>"
   evidence add --ticket <id> (--link url | --note "..") [--label name]
   evidence show --ticket <id> [--all]         markdown for the ticket comment
@@ -1093,8 +1094,9 @@ const commands = {
     const s = read(root, slug);
     const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
     const asked = action === 'merge' && s.gates.findLast((g) => g.kind === 'ship' && g.asks);
-    // The human's latest word decides: that gate, or a mandate they gave after it.
-    const byShip = asked && !(s.mandate.approvedAt > (asked.at ?? asked.opened));
+    // The human's latest word decides, by when they said it: that gate, or a mandate they gave after it.
+    const mandated = s.gates.findLast((g) => g.kind === 'launch' && g.status === 'approved');
+    const byShip = asked && !((mandated?.said ?? mandated?.at) > (asked.said ?? asked.at ?? asked.opened));
     if (byShip) {
       const why = uncovered(s, asked);
       if (why) fail(`merge is not allowed: ${why}`);

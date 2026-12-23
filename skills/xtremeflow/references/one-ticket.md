@@ -28,7 +28,7 @@ xf set --branch-model single --base <branch> --integration xf/<slug>
 xf ticket set T-01 in-progress --branch xf/<slug> --note "base $(git merge-base <base> HEAD)"
 ```
 
-Edits of your own from a Quick start come along: commit them on the new branch, as the point the worker starts from. The recorded base stays the commit before them, so that they are reviewed too. Any other dirty tree, a red baseline or `tracker-write` in the mandate: `references/deliver.md`, Before the first pass. A mandate without `commit`: `references/gates.md`, The mandate.
+Edits of your own from a Quick start come along: commit them on the new branch, as the point the worker starts from, and run the baseline in a temporary worktree of `<base>`. The recorded base stays the commit before them, so that they are reviewed too. Any other dirty tree, a red baseline or `tracker-write` in the mandate: `references/deliver.md`, Before the first pass. A mandate without `commit`: `references/gates.md`, The mandate.
 
 Dispatch the role for the ticket's type (`references/orchestration.md`, Roles), `xf-implementer` for `build`, with a filled `assets/templates/task-contract.md`. Its Ticket section may be the path of `T-01.md`: the worker shares this checkout. High risk moves every role up one model tier (`references/models.md`).
 

@@ -359,6 +359,22 @@ test('while the human is away an approver takes the work from launch to a ready 
   assert.match(r.no('away', 'ask', '--by', 'ajay', '--until', until(3), '--allow', 'commit'), /the mandate lacks commit/, 'an expired mandate allows nothing');
 });
 
+test('of two answers about the merge the one said last decides, in whatever order they are recorded', () => {
+  for (const [first, second, allowed] of [['none', 'commit,merge', false], ['commit', 'merge', false], ['merge', 'commit,merge', true]]) {
+    const { r, talk } = delivering('commit');
+    for (const id of ['T-1', 'T-2', 'T-3']) r.ok('ticket', 'set', id, 'dropped', '--note', 'x');
+    const ship = open(r, 'ship', '--allow', 'merge');
+    const launch = open(r, 'launch');
+    // The answer that was said last is recorded first.
+    talk.adds(typed('This was said first.'));
+    talk.adds(typed('This was said last.'));
+    const [now, then] = first === 'commit' ? [launch, ship] : [ship, launch];
+    r.ok('gate', 'resolve', now, '--approved', '--by', 'ajay', '--note', 'This was said last.', '--allow', first);
+    r.ok('gate', 'resolve', then, '--approved', '--by', 'ajay', '--note', 'This was said first.', '--allow', second);
+    r[allowed ? 'ok' : 'no']('can', 'merge');
+  }
+});
+
 test('a merge the human allowed at the ship gate waits while they are away, and outlasts a mandate given by proxy', () => {
   const { r, talk } = delivering('commit');
   for (const id of ['T-1', 'T-2', 'T-3']) r.ok('ticket', 'set', id, 'dropped', '--note', 'x');
