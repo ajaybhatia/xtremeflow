@@ -4,7 +4,7 @@ For high and critical risk, for `security` tickets, and for the security lens of
 
 ## Threat model
 
-Owed in the design whenever the change adds an entry point, a trust boundary, a privilege or a store of sensitive data. Write it yourself, or dispatch `xf-security` with the draft design and a contract that asks for it. It writes nothing, so its report goes into `design.md`.
+Owed in the design, or in the ticket where there is no `design.md`, whenever the change adds an entry point, a trust boundary, a privilege or a store of sensitive data. Write it yourself, or dispatch `xf-security` with the draft design and a contract that asks for it. It writes nothing, so you put its report there.
 
 1. **Assets**: what an attacker wants. Data, money, access, availability.
 2. **Actors**: anonymous, authenticated user, another tenant, insider, a compromised dependency.

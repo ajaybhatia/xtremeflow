@@ -81,7 +81,7 @@ A pre-tool hook, `xf sign`, refuses two things: a shell command that names `stat
 
 ### In a terminal of their own
 
-`xf confirm` is the human's command. Opening a Launch or Ship gate prints it with the full paths, and so does a refusal: give it to them as printed, and end your turn. It shows each open gate of the initiative, for a launch with the tickets and the actions you ask for, the terms of an away that wait, and, during an away, asks whether they are back. They type the answer; Enter skips. It refuses in every shell an agent started, so you cannot run it for them, and an editor's terminal that carries an agent's variable is refused too: they open one outside the editor. Afterwards read what they answered with `xf status --json`: `checked` is `terminal`, and `note` holds what they typed, conditions included.
+`xf confirm` is the human's command. Opening a Launch or Ship gate prints it with the full paths, and so does a refusal: give it to them as printed, and end your turn. It shows each open gate of the initiative, for a launch with the tickets and the actions you ask for, for a ship with the merge if you ask for it, the terms of an away that wait, and, during an away, asks whether they are back. They type the answer; Enter skips. It refuses in every shell an agent started, so you cannot run it for them, and an editor's terminal that carries an agent's variable is refused too: they open one outside the editor. Afterwards read what they answered with `xf status --json`: `checked` is `terminal`, and `note` holds what they typed, conditions included.
 
 ### On your word
 

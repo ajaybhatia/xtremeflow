@@ -31,7 +31,7 @@ Before the Ship gate, every line holds:
 
 ## Merge and deploy
 
-Merge by the repository's strategy. You merge only when `xf can merge` allows it, CI is green and the review is approved; otherwise the human does.
+Merge by the repository's strategy. You merge only when `xf can merge` says yes, by the Ship gate's answer or the mandate, CI is green and the review is approved; otherwise the human does.
 
 Deploying to production is always a `production` gate. The request names the change, its blast radius, the rollback, and the check that proves the release worked.
 

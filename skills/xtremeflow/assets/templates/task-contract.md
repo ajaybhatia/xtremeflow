@@ -6,7 +6,7 @@ Standards to read there: <`references/craft.md`, and where the ticket calls for 
 
 ## Ticket
 
-<Tracker reference, then the ticket in full: why, scope in and out, every acceptance criterion.>
+<Tracker reference, then the ticket in full: why, scope in and out, every acceptance criterion. Or the path of its file, when the worker shares this checkout.>
 
 ## Context
 

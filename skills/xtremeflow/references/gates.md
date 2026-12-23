@@ -15,7 +15,7 @@ A gate is where the loop waits for a decision. Everything else you decide, and r
 | A design choice that is costly to reverse, and anything irreversible | Recommend | Decides |
 | Accepting a risk instead of fixing it | Recommend | Decides |
 | An outward action beyond the mandate, and spending it does not cover | Recommend | Decides |
-| Merge and release | Recommend, and act when mandated | Decides |
+| Merge and release | Recommend, and act when allowed | Decides |
 | Anything in production | Prepare | Decides, and usually acts |
 
 While the human is away, an approver they left in charge answers some of these gates (`references/away.md`).
@@ -32,14 +32,14 @@ The Launch gate's approval carries the mandate: the outward actions you may take
 | `push` | Pushing those branches to the remote |
 | `open-pr` | Opening and updating the initiative's pull requests |
 | `tracker-write` | Creating, editing, commenting on, moving and closing the initiative's tickets |
-| `merge` | Performing the merge yourself. On `single` and `integration` that is the one merge the Ship gate approves. On `trunk` it is each ticket's pull request, once CI is green and the repository's required reviews have approved it |
+| `merge` | Performing each ticket's merge yourself on `trunk`, once CI is green and the repository's required reviews have approved the pull request. On `single` and `integration` leave it out: the Ship gate asks for the one merge there |
 | `companion-agents` | Running another vendor's agent CLI as a worker |
 
 It also sets two limits: parallel writers (`--max-writers`, default 3) and fix cycles per ticket (`--max-fix-cycles`, default 2).
 
 Ask for what the plan needs and no more. A mandate without `commit` carries one ticket: deliver it on the `single` branch model in one working tree, write "leave your changes uncommitted" into the contract's Workspace section, verify and review `git diff` in place of a commit range, and hand over the diff at the Ship gate. A plan with two tickets or more needs `commit`, because each ticket's diff has to be told from the next: say so in the launch package.
 
-An approved `outward` gate permits the one action its question names, once. It does not change the mandate: `xf can <action>` goes on refusing, and `xf` refuses `--allow` on any gate but an approved `launch`. When the human widens the mandate for the rest of the initiative ("push from now on"), record that as a second launch gate. `--allow` replaces the list, so pass all of it:
+An approved `outward` gate permits the one action its question names, once. It does not change the mandate: `xf can <action>` goes on refusing. `--allow` belongs to two kinds of gate: `launch`, where it sets the mandate, and `ship`, where the answer decides about the one merge (`SKILL.md`, section 6). A yes is suspended while a ticket or a gate is open, or the status is neither `delivering` nor `blocked`. It ends when a ticket goes back to work, a later ship gate opens, or, from the moment its gate was opened, any gate is rejected or a launch approved: ask about the merge alone. A no stands until the human approves a later ship gate that asks for the merge, or a launch that was opened after it and lists it. When the human widens the mandate for the rest of the initiative ("push from now on"), record that as a second launch gate. `--allow` at a launch replaces the list, so pass all of it:
 
 ```text
 xf gate open launch --question "Extend the mandate with push?" --recommend "..." --allow commit,push
@@ -75,7 +75,7 @@ No mandate covers these. Each needs its own gate, every time:
    xf gate resolve <id> --approved|--rejected --by <who> --note "<their words>"
    ```
 
-   When the human answers with `xf confirm` in a terminal of their own, that closes the gate, and there is nothing for you to resolve. `references/hosts.md` (Checking an answer) says when to offer it and what counts as a quote, and the output says whether `xf` could check it. `xf` checks that the words were said, not that they mean what you record: reread the whole message, which `xf` stores and prints for a launch, and take `--allow` from it.
+   When the human answers with `xf confirm` in a terminal of their own, that closes the gate, and there is nothing for you to resolve. `references/hosts.md` (Checking an answer) says when to offer it and what counts as a quote, and the output says whether `xf` could check it. `xf` checks that the words were said, not that they mean what you record: reread the whole message, which `xf` stores, and prints for a launch or a merge, and take `--allow` from it.
 
    Resolving the last open gate sets the status back to `delivering`. While another gate is still open the status stays `waiting-human`: `xf set-status delivering` when the answer has freed a ticket. Each parked ticket the gate held comes back with `xf ticket set <id> in-progress`, and its worker gets the answer. A ticket returning from `blocked` uses no fix cycle.
 

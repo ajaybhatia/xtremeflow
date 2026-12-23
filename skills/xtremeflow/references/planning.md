@@ -63,7 +63,7 @@ Fill `assets/templates/launch-package.md` into `launch.md`:
 - the risks and the one-way doors;
 - the gaps in the CI pipeline (`references/operations.md`, Pipeline), each with an `ops` ticket proposed;
 - the branch model, and where tickets and documents will be published;
-- the **mandate** you ask for, sized to the plan: `commit` for any branch work, `push` and `open-pr` for a pull request, `tracker-write` to keep the tickets current, `merge` and `companion-agents` only where the human has shown they want them;
+- the **mandate** you ask for, sized to the plan: `commit` for any branch work, `push` and `open-pr` for a pull request, `tracker-write` to keep the tickets current, `merge` only on `trunk`, `companion-agents` only where the human has shown they want them;
 - what the host's own permission prompts will still interrupt.
 
 Done when every criterion in the PRD is delivered by exactly one ticket (a `qa` or `e2e` ticket may prove it a second time), every ticket is ready, `xf check` passes, and `xf next` shows the first wave you expect.
