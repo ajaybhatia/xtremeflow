@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { accept, BEFORE, call, ELSEWHERE, finish, guard, launched, leave, notification, NOTIFIED, patch, queued, repo, result, rule, session, stateFile, typed, until, user, wrote } from './helpers.mjs';
+import { accept, BEFORE, call, ELSEWHERE, finish, guard, launched, leave, notification, NOTIFIED, patch, queued, repo, result, rule, session, SIZED, stateFile, typed, until, user, wrote } from './helpers.mjs';
 
 // A plan that waits at its launch gate, G-01, in a session of its own.
 function planned() {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--files', 'src/api/**');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '--files', 'src/api/**');
   r.ok('gate', 'open', 'launch', '--question', 'Approve the plan and the mandate?', '--recommend', 'approve');
   return { r, talk: session() };
 }
@@ -104,7 +104,7 @@ test('words from before the human left, in any initiative, begin no away', () =>
   const r = launched('commit,push');
   const side = (...args) => [...args, '--slug', 'side'];
   r.ok(...side('init', 'side', '--title', 'Side'));
-  r.ok(...side('ticket', 'add', 'S-1', '--title', 'Extra', '--files', 'lib/**'));
+  r.ok(...side('ticket', 'add', 'S-1', '--title', 'Extra', ...SIZED, '--files', 'lib/**'));
   r.ok(...side('gate', 'open', 'launch', '--question', '?'));
   r.ok(...side('gate', 'resolve', 'G-01', '--approved', '--by', 'ajay', '--note', 'yes', '--allow', 'commit,push'));
   const talk = session();

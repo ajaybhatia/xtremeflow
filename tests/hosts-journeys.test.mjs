@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ALLOW, GATE, guard, launched, NAME, noTerminal, pass, patch, repo, stateFile, terminal, until } from './helpers.mjs';
+import { ALLOW, GATE, guard, launched, NAME, noTerminal, pass, patch, repo, SIZED, stateFile, terminal, until } from './helpers.mjs';
 
 const stateOf = (r, slug) => JSON.parse(fs.readFileSync(stateFile(r, slug), 'utf8'));
 const ruling = (id, word = 'APPROVE') => `Gate: demo ${id}\nRuling: ${word}\nAllow: -\nWhy: it fits.`;
@@ -26,8 +26,8 @@ const confirm = async (r, replies, ...args) => (await terminal(r, replies, { arg
 test('the whole journey on a host without a reader: ask, confirm, work, rulings, a HOLD, time up, and back', { skip: noTerminal }, async () => {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--files', 'src/api/**');
-  r.ok('ticket', 'add', 'T-2', '--title', 'UI', '--files', 'src/ui/**');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '--files', 'src/api/**');
+  r.ok('ticket', 'add', 'T-2', '--title', 'UI', ...SIZED, '--files', 'src/ui/**');
   const launch = open(r, 'launch', '--allow', 'commit,push');
   await confirm(r, [[GATE(launch), `approve ${launch}`], [ALLOW, 'allow commit,push'], [NAME, 'ajay']]);
   r.ok('can', 'push');
@@ -88,7 +88,7 @@ test('while the human is away, the agent\'s word closes no gate of another initi
     s.terms = null;
   });
   r.ok('init', 'side', '--title', 'Side');
-  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', '--slug', 'side');
+  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', ...SIZED, '--slug', 'side');
   r.ok('gate', 'open', 'launch', '--question', '?', '--slug', 'side');
   const out = r.xf(onWord('G-01', '--allow', 'commit,push,merge', '--slug', 'side'));
   assert.notEqual(out.status, 0, `an unchecked answer was taken during an away:\n${out.stdout}`);
@@ -108,7 +108,7 @@ test('confirm with several open gates takes an answer only for the gate it shows
   const r = launched();
   const [first, second, third] = [open(r, 'scope'), open(r, 'design'), open(r, 'spend')];
   r.ok('init', 'side', '--title', 'Side');
-  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', '--slug', 'side');
+  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', ...SIZED, '--slug', 'side');
   r.ok('gate', 'open', 'launch', '--question', 'Side plan?', '--slug', 'side');
   assert.match(r.no('confirm'), /several initiatives are open/);
   const out = await confirm(r, [

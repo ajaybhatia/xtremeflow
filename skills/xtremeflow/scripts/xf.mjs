@@ -34,7 +34,7 @@ const AGENT_SHELL = ['CLAUDECODE', 'CODEX_THREAD_ID', 'GEMINI_CLI', 'OPENCODE', 
 const WHERE = [...AGENT_SHELL, 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_SKIP_PROMPT_HISTORY'];
 const TRACK = ['standard', 'full'];
 const RISK = ['normal', 'high', 'critical'];
-const VERDICT = ['approve', 'changes', 'waived'];
+const VERDICT = ['approve', 'changes', 'waived', 'cleared'];
 // Who must have passed a build or ops ticket of high or critical risk.
 const HIGH_RISK_ROLES = ['xf-qa', 'xf-reviewer', 'xf-security'];
 const MOVES = {
@@ -50,6 +50,8 @@ const CLOSED = ['done', 'cancelled'];
 const SETTLED = ['accepted', 'dropped'];
 // Gates that hold the whole initiative: opening one makes it wait, resolving it ends the wait.
 const WHOLE = ['launch', 'ship'];
+// What a token costs next to one of plain input. Writing to the cache for an hour costs more than for five minutes.
+const WEIGHT = { input: 1, cacheRead: 0.1, cacheWrite: 1.25, cacheWriteHour: 2, output: 5 };
 const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help', 'lowers-risk']);
 // The human's own command, the hooks, and the one that executes.
 const ALONE = ['confirm', 'context', 'guard', 'sign', 'run'];
@@ -70,11 +72,16 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              blocked, paused and cancelled need --next: why, and where to pick up
   ticket add <id> --title ".." [--type ${TICKET_TYPE.join('|')}] [--risk ..]
              [--deps a,b] [--files "glob,glob"] [--ref "#12"]
+             [--model ".."] [--effort ".."] [--owner ".."]
+             before the first approved launch every ticket needs --model and --effort
              without --risk it takes the initiative's
              a ticket without --files, or with an absolute path or one outside the repository,
              claims the whole tree, so it runs alone
-  ticket edit <id> [same options as add] [--branch b]
-             while a launch gate is open, only --ref, --branch and --note: the human is reading the plan
+  ticket edit <id> [same options as add] [--branch b] [--held <who>|none]
+             --held: that person builds it elsewhere. next does not start it, its files count as claimed (not
+             against the tickets it still waits for), and it takes no writer's place. Accepting it needs the same proof
+             --held none: it is ours again. At work, it then needs its files to itself and a free writer's place
+             while a launch gate is open, only --ref, --branch, --owner, --held and --note: the human is reading the plan
              after the launch, a lower risk, or a type that ends the high-risk verdicts (below), needs
              a scope gate opened since with --lowers-risk --blocks <id>, which the human approved
   ticket set <id> <${Object.keys(MOVES).join('|')}> [--branch b] [--note ".."]
@@ -82,11 +89,21 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              each of ${HIGH_RISK_ROLES.join(', ')}: their --by is that name, or goes on with a comma or a bracket
              dropping one after the launch needs the human's answer, approved or rejected, to a scope or
              quality gate opened since with --blocks <id>
+             accepting one names the open tickets that depend on it, for the hand-off
   ticket reopen <id> --note ".."     an accepted ticket turned out to be wrong
   next [--json]                      tickets that may start now
   review <ticket> <${VERDICT.join('|')}> --by <reviewer> --note "<findings and rulings>"
              waived sets aside a finding made since the work last started: add --gate <id>, a security or quality gate opened
              for this ticket after that reviewer's latest finding, which they approved
+             changes --by xf-qa: when committed tests hold the whole finding, add --tests "<files, from the
+             repository's root>" --commit <sha> --run <label>: the check with that label, whose command runs those
+             files itself, has failed at that commit in this round, on a clean tree. List also what the command
+             runs them through, such as a script file. Refused when anyone but xf-reviewer or
+             xf-security has recorded changes on the ticket before, and such changes after it end what a run can clear
+             cleared --by xf-qa --run <label>, without --note: the fix is proven, so xf-qa need not look again. The work
+             has started again since, and the same command now passes in the same directory, at a later commit
+             that contains that one, on a clean tree, with those files unchanged. Accepting the ticket, or a change of
+             its risk or type, ends this: xf-qa looks again
   gate open <${GATE_KIND.join('|')}>
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
@@ -114,6 +131,11 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
   evidence add --ticket <id> (--link url | --note "..") [--label name]
   evidence show --ticket <id> [--all]         markdown for the ticket comment
   check                              validate the whole state; exit 1 on problems
+             warns when a risk's Id in design.md, table under "## Risks", is in no "- [ ] .. (<Id>)" line of its Ticket's file
+  usage [--json]                     an estimate of the tokens spent on this repository since the initiative began: the
+             orchestrator's, and each agent's by role and by the ticket that its description, or else the first
+             line of its prompt, names first. Read from Claude Code's transcripts; on another host it says it cannot
+             it says how many files it could not read whole: what they hold is not counted, nor are the agents of such a session
   context [--format antigravity]     summary of open initiatives, for session-start hooks
   guard [--format claude|codex|antigravity]   stop-hook: keep the delivery loop running
   sign                               pre-tool hook: keep other hands off the state
@@ -335,18 +357,20 @@ function conversation(confirm) {
   return { missing: 'xf cannot read the conversation on this host' };
 }
 
+const textOf = (content) => (Array.isArray(content) ? content.filter((block) => block.type === 'text').map((block) => block.text).join('\n') : String(content ?? ''));
+const transcripts = () => path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+
 // The transcript of this Claude Code session. One that cannot be found is a refusal, never a pass. Its
 // format is undocumented, so an entry of unknown shape is nobody's: that too ends in a refusal.
 function claudeCode(confirm) {
   const id = process.env.CLAUDE_CODE_SESSION_ID ?? '';
-  const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+  const projects = transcripts();
   const files = /^[\w-]+$/.test(id) && fs.existsSync(projects)
     ? fs.readdirSync(projects).map((project) => path.join(projects, project, `${id}.jsonl`)).filter((file) => fs.existsSync(file)) : [];
   if (!files.length) fail(`cannot find the transcript of this session, so nothing the human said can be checked. Ask them to start one that keeps it: Claude Code 2.1.132 or later, without CLAUDE_CODE_SKIP_PROMPT_HISTORY and without --no-session-persistence. Or they answer in a terminal of their own: ${confirm}`);
   const talk = { said: [], shown: [], results: [], reports: [] };
   const calls = new Map();
   const agents = new Map();
-  const textOf = (content) => (Array.isArray(content) ? content.filter((block) => block.type === 'text').map((block) => block.text).join('\n') : String(content ?? ''));
   // An agent's report arrives as the result of its launch, which may begin with a header line, in the
   // notification that it finished, or as a message from it, which the result of its launch ties to the
   // call. Each has its own wrapping, and only that is taken off: what the agent wrote above a ruling stays,
@@ -451,7 +475,8 @@ function launchedIn(steps) {
 
 // ---------- answers ----------
 
-const literal = (words) => flat(words).split(' ').map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('\\s+');
+const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+const literal = (words) => flat(words).split(' ').map(escaped).join('\\s+');
 // A name in a URL is an address, not a mention.
 const mentions = (text, words) => new RegExp(`(?<![\\p{L}\\p{N}_/-])${literal(words)}(?![\\p{L}\\p{N}_-])`, 'u').test(text.toLowerCase());
 // The sentences of a text, without what it quotes from others ("> ..."). A line that goes on in lower
@@ -549,7 +574,11 @@ function uncovered(state, asked) {
 // A dependency that was dropped will never be accepted: the plan must be changed around it.
 const orphans = (state) => state.tickets.filter((t) => !SETTLED.includes(t.status))
   .flatMap((t) => t.deps.filter((d) => state.tickets.find((x) => x.id === d)?.status === 'dropped').map((d) => `${t.id} depends on ${d}, which was dropped: xf ticket edit ${t.id} --deps "<the rest>", or drop it too`));
-const owners = (state) => state.tickets.filter((t) => ['in-progress', 'in-review'].includes(t.status));
+const moving = (ticket) => ['in-progress', 'in-review'].includes(ticket.status);
+// A ticket that someone else holds may be at work whatever its status says here.
+const heldElsewhere = (ticket) => Boolean(ticket.held) && !SETTLED.includes(ticket.status);
+const owners = (state) => state.tickets.filter((t) => moving(t) || heldElsewhere(t));
+const writers = (state) => state.tickets.filter((t) => t.status === 'in-progress' && !t.held).length;
 // Proof counts from the moment work last started: a fix or a reopen makes earlier evidence stale.
 const fresh = (ticket) => ticket.evidence.filter((e) => e.at > (ticket.started ?? ''));
 // The fixed prefix of a glob, in one spelling. An absolute path, one that leaves the repository, or one
@@ -562,6 +591,18 @@ const stem = (glob) => {
 // Two claims overlap when one glob's fixed prefix contains the other's. No claim is a claim on everything.
 const stems = (ticket) => (ticket.files.length ? ticket.files.map(stem) : ['']);
 const overlap = (a, b) => stems(a).some((x) => stems(b).some((y) => x.startsWith(y) || y.startsWith(x)));
+// Everything a ticket waits for, directly or not.
+function needs(state, ticket, seen = new Set()) {
+  for (const dep of ticket.deps.filter((d) => !seen.has(d))) {
+    seen.add(dep);
+    needs(state, state.tickets.find((t) => t.id === dep) ?? { deps: [] }, seen);
+  }
+  return seen;
+}
+// Whether two tickets may not be at work at once. One held elsewhere that has not started here claims
+// nothing against what it waits for, or both would wait forever. Two held ones are not ours to order.
+const clash = (state, a, b) => overlap(a, b) && !(a.held && b.held)
+  && ![[a, b], [b, a]].some(([held, other]) => held.held && !moving(held) && needs(state, held).has(other.id));
 
 function free(state, t) {
   const gates = holding(state, t.id);
@@ -735,7 +776,7 @@ function questions(state) {
         ...(g.held ? [`Held by the approver: ${quoted(g.held)}`] : []),
         ...(g.kind === 'launch' ? [
           'Tickets:',
-          ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.type}, ${x.risk} risk)`),
+          ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.type}, ${x.risk} risk)${quoted(bracketed(assigned(x)))}${x.held ? `  held by ${quoted(x.held)}, elsewhere` : ''}`),
           `Actions asked for: ${g.asks?.join(', ') || 'none named'}`,
           `Allowed now: ${allowed.join(', ') || 'none'}. What you allow replaces that list.`,
           `Limits: ${maxWriters} writers at a time, ${maxFixCycles} fix cycles per ticket`,
@@ -773,7 +814,12 @@ function graphProblems(state) {
   if (loop) problems.push(`dependency cycle: ${loop.join(' -> ')}`);
   return problems;
 }
-const planProblems = (state) => [...(state.tickets.length ? [] : ['the plan has no tickets yet: xf ticket add ...']), ...graphProblems(state)];
+// Tickets without the model and effort that the human approves with the plan. Work that was launched is never asked.
+const unsized = (state) => (launched(state) ? [] : state.tickets.filter((t) => t.status !== 'dropped' && !(t.model && t.effort)).map((t) => {
+  const lacks = ['model', 'effort'].filter((name) => !t[name]);
+  return `${t.id} has no ${lacks.join(' and no ')}: xf ticket edit ${t.id} ${lacks.map((name) => `--${name} ".."`).join(' ')}`;
+}));
+const planProblems = (state) => [...(state.tickets.length ? [] : ['the plan has no tickets yet: xf ticket add ...']), ...graphProblems(state), ...unsized(state)];
 
 // Why a ticket cannot be accepted yet, or null. Since its work last started, the latest run of
 // every check must have passed, and no reviewer's latest verdict may still ask for changes.
@@ -787,6 +833,36 @@ function unproven(ticket) {
   if (!reviews.length) return `it has no review since its work last started: xf review ${ticket.id} approve|changes --by <reviewer> --note "..."`;
   const against = reviews.filter((e) => e.verdict === 'changes').map((e) => e.by);
   return against.length ? `${against.join(', ')} asked for changes` : null;
+}
+
+// Whether a verdict's --by is this role: its name alone, or followed by a comma or a bracket.
+const speaksAs = (role, by) => new RegExp(`^(xtremeflow:)?${role}(?=$|,| ?[[(])`).test(by);
+const sameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
+
+// Findings that may be QA's: a name that is nearly xf-qa counts, so that clearing one finding hides no other.
+const findings = (ticket) => ticket.evidence.filter((e) => e.verdict === 'changes' && !speaksAs('xf-reviewer', e.by) && !speaksAs('xf-security', e.by));
+// QA's finding that a run can clear, or undefined: its latest verdict, when that names a run and is the only
+// finding. Accepting the ticket, or a change of its risk or type, ends it.
+const testable = (ticket) => {
+  const verdict = ticket.evidence.findLast((e) => e.kind === 'review' && speaksAs('xf-qa', e.by));
+  return verdict?.run && findings(ticket).length === 1 && verdict.at > (ticket.settled ?? '') ? verdict : undefined;
+};
+// The finding that the latest run with this label clears, and that run. Refuses when anything is missing.
+function clearance(ticket, label) {
+  const finding = testable(ticket);
+  if (!finding) fail(`${ticket.id} has no open finding of xf-qa that a run can clear: only xf-qa itself passes it`);
+  const refuse = (why) => fail(`the run "${label}" does not clear the finding of ${finding.by}: ${why}`);
+  if (label !== finding.run) refuse(`its tests failed in the run "${finding.run}"`);
+  if (!(ticket.started > finding.at)) refuse('the work has not started again since');
+  const run = ticket.evidence.findLast((e) => e.kind === 'run' && e.label === label);
+  if (!fresh(ticket).includes(run)) refuse('it ran before the work last started');
+  if (run.cmd !== finding.cmd || run.dir !== finding.dir) refuse(`it is not the command, in the directory, that failed at ${finding.commit}`);
+  if (run.exit !== 0) refuse('it failed');
+  if (run.dirty) refuse('it ran with uncommitted changes, or while the commit changed');
+  if (sameCommit(run.sha, finding.commit)) refuse('it ran at the commit of the finding');
+  if (!run.contains) refuse(`its commit does not contain ${finding.commit}. After a rebase or a squash xf-qa looks again`);
+  if (run.changed.length) refuse(`${run.changed.join(', ')} changed since ${finding.commit}, or was not in it`);
+  return { finding, run };
 }
 
 const owesVerdicts = (ticket) => ticket.risk !== 'normal' && ['build', 'ops'].includes(ticket.type);
@@ -806,8 +882,32 @@ const droppedAtRisk = (state) => {
 function unchecked(ticket) {
   if (!owesVerdicts(ticket)) return null;
   const passed = latest(fresh(ticket).filter((e) => e.kind === 'review'), 'by').filter((e) => e.verdict !== 'changes');
-  const missing = HIGH_RISK_ROLES.filter((role) => !passed.some((e) => new RegExp(`^(xtremeflow:)?${role}(?=$|,| ?[[(])`).test(e.by)));
+  const missing = HIGH_RISK_ROLES.filter((role) => !passed.some((e) => speaksAs(role, e.by)));
   return missing.length ? `${ticket.risk} risk needs a passing verdict from ${missing.join(', ')} since its work last started, by that name alone or followed by a comma or a bracket. Only the human leaves one out: references/gates.md, Leaving out a high-risk check` : null;
+}
+
+// Risks that design.md gives to a ticket whose own file has no acceptance criterion about them.
+// A table without an Id column is from an earlier version: nothing to compare.
+function unguarded(root, state) {
+  const text = (...parts) => {
+    const file = own(root, state.slug, ...parts);
+    try {
+      return fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    } catch {
+      return null;
+    }
+  };
+  const design = text('design.md') ?? [];
+  const from = design.findIndex((line) => /^## Risks\s*$/.test(line)) + 1;
+  if (!from) return [];
+  const to = design.findIndex((line, i) => i >= from && /^##? /.test(line));
+  const [head, , ...rows] = design.slice(from, to < 0 ? undefined : to).filter((line) => /^\s*\|/.test(line)).map((line) => line.split(/(?<!\\)\|/).slice(1).map((cell) => cell.trim()));
+  const [risk, ticket] = ['Id', 'Ticket'].map((name) => head?.indexOf(name) ?? -1);
+  if (risk < 0 || ticket < 0) return [];
+  return rows.filter((row) => row[risk]).flatMap((row) => state.tickets
+    .filter((t) => row[ticket]?.split(/[\s,]+/).includes(t.id))
+    .filter((t) => text('tickets', `${t.id}.md`)?.every((line) => !(/^\s*[-*] \[[ xX]\] /.test(line) && [...line.matchAll(/\(([^()]*)\)/g)].some(([, ids]) => list(ids).includes(row[risk])))))
+    .map((t) => `warning: design.md gives risk ${row[risk]} to ${t.id}, and no acceptance criterion in tickets/${t.id}.md names it as (${row[risk]})`)).map(plain);
 }
 
 // Which todo tickets may start now, and why the others must wait.
@@ -818,14 +918,21 @@ function schedule(state) {
   for (const t of state.tickets.filter((x) => x.status === 'todo')) {
     const missing = t.deps.filter((d) => !done.has(d)).map((d) => (state.tickets.find((x) => x.id === d)?.status === 'dropped' ? `${d} (dropped)` : d));
     const gates = holding(state, t.id);
-    const clash = [...owners(state), ...start].find((other) => overlap(t, other));
-    if (missing.length) wait.push({ id: t.id, why: `waits for ${missing.join(', ')}` });
+    const rival = [...owners(state), ...start].find((other) => clash(state, t, other));
+    if (t.held) wait.push({ id: t.id, why: `held by ${t.held}, elsewhere` });
+    else if (missing.length) wait.push({ id: t.id, why: `waits for ${missing.join(', ')}` });
     else if (gates.length) wait.push({ id: t.id, why: `held by gate ${gates.map((g) => g.id).join(', ')}` });
-    else if (clash) wait.push({ id: t.id, why: `shares files with ${clash.id}` });
-    else if (count(state, 'in-progress') + start.length >= state.mandate.maxWriters) wait.push({ id: t.id, why: 'writer limit reached' });
+    else if (rival) wait.push({ id: t.id, why: `shares files with ${rival.id}` });
+    else if (writers(state) + start.length >= state.mandate.maxWriters) wait.push({ id: t.id, why: 'writer limit reached' });
     else start.push(t);
   }
   return { start, wait };
+}
+
+// Refuses a ticket at work whose files another one claims.
+function unshared(state, t) {
+  const rival = owners(state).find((other) => other !== t && clash(state, t, other));
+  if (rival) fail(`${t.id} shares files with ${rival.id}, which is ${rival.held ? `held by ${rival.held}, elsewhere` : rival.status}: one writer per file set`);
 }
 
 // Puts a ticket to work, or back to work. A ticket goes back at most maxFixCycles times
@@ -835,9 +942,8 @@ function start(state, t) {
   const missing = t.deps.filter((d) => ticketOf(state, d).status !== 'accepted');
   if (missing.length) fail(`${t.id} waits for ${missing.join(', ')}`);
   free(state, t);
-  const clash = owners(state).find((other) => other !== t && overlap(t, other));
-  if (clash) fail(`${t.id} shares files with ${clash.id}, which is ${clash.status}: one writer per file set`);
-  if (count(state, 'in-progress') >= state.mandate.maxWriters) fail(`writer limit reached (${state.mandate.maxWriters})`);
+  unshared(state, t);
+  if (!t.held && writers(state) >= state.mandate.maxWriters) fail(`writer limit reached (${state.mandate.maxWriters})`);
   const extended = state.gates.filter((g) => g.kind === 'quality' && g.status === 'approved' && holds(g, t.id)).length;
   if (t.reviews > state.mandate.maxFixCycles + extended)
     fail(`${t.id} has used its ${state.mandate.maxFixCycles} fix cycles: raise a quality gate (xf gate open quality --blocks ${t.id} --question "...")`);
@@ -860,6 +966,8 @@ function moveTicket(root, state, t, to, opts) {
     free(state, t);
     const problems = [unproven(t), unchecked(t)].filter(Boolean);
     if (problems.length) fail(`${t.id} cannot be accepted: ${problems.join('; ')}`);
+    t.held = null;
+    t.settled = now();
   }
   t.status = to;
   t.moved = now();
@@ -901,6 +1009,10 @@ function nextStep(state) {
   return 'Every ticket is settled: finish the whole-diff review and the pull request, then open the ship gate';
 }
 
+// What a ticket runs on and whose it is, as far as that is set.
+const assigned = (t) => ['model', 'effort', 'owner'].filter((name) => t[name]).map((name) => `${name} ${t[name]}`).join(', ');
+const bracketed = (text) => (text ? `  [${text}]` : '');
+
 function summary(state) {
   const live = state.tickets.filter((t) => t.status !== 'dropped');
   const { start, wait } = schedule(state);
@@ -913,7 +1025,7 @@ function summary(state) {
     `${state.slug}: ${state.title}`,
     `status: ${state.status} | track: ${state.track} | risk: ${state.risk}${state.tracker ? ` | tracker: ${state.tracker}` : ''}`,
     `tickets: ${count(state, 'accepted')}/${live.length} accepted, ${count(state, 'in-progress')} in progress, ${count(state, 'in-review')} in review, ${count(state, 'blocked')} blocked`,
-    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}`),
+    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}`),
     ...(state.status === 'delivering' ? [`start now: ${start.map((t) => t.id).join(', ') || 'nothing'}`, ...wait.map((w) => `  ${w.id} ${w.why}`)] : []),
     ...open.map((g) => `gate ${g.id} ${g.kind} (open${g.blocks.length ? `, holds ${g.blocks.join(', ')}` : ''}): ${g.question}`),
     `mandate: ${m.allows.join(', ') || 'no outward action'} | writers <= ${m.maxWriters} | fix cycles <= ${m.maxFixCycles}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,
@@ -935,6 +1047,81 @@ function evidenceTable(ticket, all) {
     ...of('review', 'by').map((e) => `- Review by ${e.by}: ${e.verdict}${e.gate ? ` at gate ${e.gate}` : ''}. ${e.text}`),
     ...[...of('link'), ...of('note')].map((e) => `- ${e.label ? `${e.label}: ` : ''}${e.url ?? e.text}`),
   ].join('\n').trimEnd();
+}
+
+// The files of every Claude Code session that worked in this repository or in a worktree inside it:
+// the sessions themselves first, then the agents they launched, whatever the depth.
+function sessions(root, since) {
+  const projects = transcripts();
+  const skipped = [];
+  if (!fs.existsSync(projects)) return { all: [], skipped };
+  // A transcript that was last written before the time in question holds nothing of it.
+  const load = (file, from = '') => {
+    try {
+      return fs.statSync(file).mtime.toISOString() < from ? '' : fs.readFileSync(file, 'utf8');
+    } catch {
+      skipped.push(file);
+      return '';
+    }
+  };
+  const session = (file) => ({ file, lines: load(file, since).split('\n') });
+  const homes = [...new Set([path.resolve(root), fs.realpathSync(root)])];
+  const inside = (cwd) => cwd && homes.map((home) => path.relative(home, cwd)).some((way) => !path.isAbsolute(way) && way.split(path.sep)[0] !== '..');
+  // A folder is named after the directory, cut when it is long, and other directories share its beginning.
+  const names = homes.map((home) => home.replace(/[^a-z0-9]/gi, '-').slice(0, 200).toLowerCase());
+  const own = fs.readdirSync(projects).filter((name) => names.some((start) => name.toLowerCase().startsWith(start)))
+    .flatMap((name) => fs.readdirSync(path.join(projects, name)).filter((file) => file.endsWith('.jsonl')).map((file) => path.join(projects, name, file)))
+    .map(session)
+    .filter(({ lines }) => inside(parsed(lines.find((line) => line.includes('"cwd"')) ?? '')?.cwd));
+  const agents = own.flatMap(({ file }) => {
+    const dir = path.join(file.slice(0, -'.jsonl'.length), 'subagents');
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => /^agent-.*\.jsonl$/.test(name)).map((name) => path.join(dir, name)) : [];
+  }).map((file) => {
+    const about = file.replace(/jsonl$/, 'meta.json');
+    return { ...session(file), agent: (fs.existsSync(about) && parsed(load(about))) || {} };
+  });
+  return { all: [...own, ...agents], skipped };
+}
+
+// Tokens by who spent them. The transcript repeats a message, with its usage, for each of its blocks, and
+// a resumed session repeats those before it.
+function spent(root, state) {
+  const ids = state.tickets.map((t) => t.id).sort((a, b) => b.length - a.length).map(escaped);
+  const named = ids.length ? new RegExp(`(?<![A-Za-z0-9])(?:${ids.join('|')})(?![A-Za-z0-9])`) : /(?!)/;
+  const counted = new Set();
+  const rows = new Map();
+  const { all, skipped } = sessions(root, state.created);
+  for (const { lines, agent } of all) {
+    const tokens = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, weighted: 0 };
+    for (const entry of lines.filter((line) => line.includes('"usage"')).map(parsed)) {
+      const { id, usage } = entry?.message ?? {};
+      if (entry?.type !== 'assistant' || !usage || entry.timestamp < state.created || (id && counted.has(id))) continue;
+      counted.add(id);
+      const { input_tokens: input = 0, cache_creation_input_tokens: cacheWrite = 0, cache_read_input_tokens: cacheRead = 0, output_tokens: output = 0 } = usage;
+      const hour = usage.cache_creation?.ephemeral_1h_input_tokens ?? 0;
+      const weighted = input * WEIGHT.input + cacheRead * WEIGHT.cacheRead + (cacheWrite - hour) * WEIGHT.cacheWrite + hour * WEIGHT.cacheWriteHour + output * WEIGHT.output;
+      for (const [name, count] of Object.entries({ input, cacheWrite, cacheRead, output, weighted })) tokens[name] += count;
+    }
+    if (!tokens.weighted) continue;
+    let who = { ticket: null, role: 'orchestrator' };
+    if (agent) {
+      // What the host attaches may come before the prompt.
+      const prompt = textOf(parsed(lines.find((line) => line.includes('"user"') && parsed(line)?.type === 'user') ?? '')?.message?.content).trim().split('\n')[0];
+      const says = [agent.description ?? '', prompt];
+      const role = [agent.agentType ?? '', ...says].map((text) => text.match(/\bxf-(?!run\b)[a-z]+/)?.[0]).find(Boolean);
+      who = { ticket: says.map((text) => text.match(named)?.[0]).find(Boolean) ?? 'unassigned', role: plain(role ?? agent.agentType ?? 'agent') };
+    }
+    const key = JSON.stringify(who);
+    const row = rows.get(key) ?? { ...who, agents: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, weighted: 0 };
+    if (agent) row.agents++;
+    for (const name of Object.keys(tokens)) row[name] += tokens[name];
+    rows.set(key, row);
+  }
+  const total = [...rows.values()].reduce((sum, row) => sum + row.weighted, 0);
+  const order = [null, ...state.tickets.map((t) => t.id), 'unassigned'];
+  const sorted = [...rows.values()].map((row) => ({ ...row, weighted: Math.round(row.weighted), share: Math.round((row.weighted / total) * 1000) / 1000 }))
+    .sort((a, b) => order.indexOf(a.ticket) - order.indexOf(b.ticket) || b.weighted - a.weighted);
+  return { rows: sorted, skipped: skipped.length };
 }
 
 // What the human reads when they are back: everything since the first away they had no report of.
@@ -1030,10 +1217,10 @@ const commands = {
       }
       const t = ticketOf(s, id);
       const asking = s.gates.find((g) => g.kind === 'launch' && g.status === 'open');
-      if (asking && (action === 'add' || (action === 'edit' && ['title', 'type', 'risk', 'deps', 'files'].some((name) => opts[name] !== undefined)) || (action === 'set' && [t.status, to].includes('dropped'))))
+      if (asking && (action === 'add' || (action === 'edit' && ['title', 'type', 'risk', 'deps', 'files', 'model', 'effort'].some((name) => opts[name] !== undefined)) || (action === 'set' && [t.status, to].includes('dropped'))))
         fail(`${asking.id} asks the human about this plan, so it stays as it is. To change it, first record that they reject it: xf gate resolve ${asking.id} --rejected --by <human> --note "<their words>". Then ask again`);
       const since = limiting(root, s).map((away) => away.since ?? away.from).sort()[0];
-      const { risk, type } = t;
+      const { risk, type, held } = t;
       if (action === 'add' || action === 'edit') {
         if (opts.title) t.title = opts.title;
         if (opts.type) t.type = oneOf(opts.type, TICKET_TYPE, 'ticket type');
@@ -1045,6 +1232,18 @@ const commands = {
         if (opts.files !== undefined) {
           if (since && action === 'edit') (t.released ??= []).push({ at: now(), files: t.files });
           t.files = list(opts.files);
+        }
+        for (const name of ['model', 'effort', 'owner', 'held'].filter((name) => opts[name] !== undefined)) {
+          // Two joiners are part of how some names are written.
+          const text = (['owner', 'held'].includes(name) ? opts[name].replace(/[\u200c\u200d]/g, '') : opts[name]);
+          if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text)) fail(`--${name} takes one line of text, without formatting characters`);
+          if (name === 'held' && !text.trim()) fail('--held takes who builds it, or none');
+          t[name] = text.trim() && !(name === 'held' && text.trim().toLowerCase() === 'none') ? opts[name].trim() : null;
+        }
+        // Taken back while at work, it is a writer here like any other.
+        if (held && !t.held && moving(t)) {
+          unshared(s, t);
+          if (writers(s) > s.mandate.maxWriters) fail(`writer limit reached (${s.mandate.maxWriters}): ${id} stays with ${held}`);
         }
         if (t.deps.includes(id)) fail(`${id} cannot depend on itself`);
         const loop = cycle(s.tickets);
@@ -1069,29 +1268,63 @@ const commands = {
         g.blocks.push(id);
         (g.inherited ??= []).push(id);
       }
+      // A finding was made for the checks that the ticket owed then.
+      if (action !== 'add' && (t.risk !== risk || t.type !== type)) t.settled = now();
       say(`${t.id}: ${t.status}${from.length ? `, with ${t.risk} risk and ${t.reviews} reviews, as it shares files with ${from.map((x) => (overlap(x, t) ? x.id : `${x.id} (before its files changed)`)).join(', ')}` : ''}`);
+      const after = to === 'accepted' ? s.tickets.filter((x) => x.deps.includes(id) && !SETTLED.includes(x.status)).map((x) => x.id) : [];
+      if (after.length) say(`depends on it: ${after.join(', ')}. Post on each what changed for it: names, settings, rules, and what the reviews left for later`);
     });
   },
 
   next({ root, slug, opts }) {
     const state = read(root, slug);
     const { start, wait } = schedule(state);
-    if (opts.json) return say(JSON.stringify({ status: state.status, start: start.map((t) => t.id), wait }, null, 2));
+    const tickets = [...start, ...wait].map(({ id }) => ticketOf(state, id));
+    if (opts.json) return say(JSON.stringify({ status: state.status, start: start.map((t) => t.id), wait, tickets: tickets.map(({ id, model, effort, owner, held }) => ({ id, model, effort, owner, held })) }, null, 2));
     if (state.status !== 'delivering') say(`(initiative is ${state.status}; tickets start only while delivering)`);
-    say(start.length ? start.map((t) => `start ${t.id}  [${t.type}, ${t.risk}]  ${t.title}`).join('\n') : 'nothing can start now');
-    for (const w of wait) say(`wait  ${w.id}  ${w.why}`);
+    say(start.length ? start.map((t) => `start ${t.id}  [${t.type}, ${t.risk}]  ${t.title}${bracketed(assigned(t))}`).join('\n') : 'nothing can start now');
+    for (const w of wait) say(`wait  ${w.id}  ${w.why}${bracketed(assigned(ticketOf(state, w.id)))}`);
   },
 
   review({ root, slug, pos, opts }) {
     const [id, verdict] = pos;
-    if (!id || !VERDICT.includes(verdict) || !opts.by || !opts.note) fail(`usage: xf review <ticket> ${VERDICT.join('|')} --by <reviewer> --note "<findings and rulings>"`);
+    if (!id || !VERDICT.includes(verdict) || !opts.by || !(verdict === 'cleared' ? opts.run : opts.note)) fail(`usage: xf review <ticket> ${VERDICT.join('|')} --by <reviewer> --note "<findings and rulings>" (cleared takes --run <label> instead of --note)`);
+    const qa = speaksAs('xf-qa', opts.by);
+    if (verdict === 'cleared' && !qa) fail('only a finding of xf-qa is cleared by a run: any other reviewer looks again');
+    const tests = list(opts.tests).map((file) => path.posix.normalize(file.replaceAll('\\', '/')).replace(/\/$/, ''));
+    const commit = opts.commit?.toLowerCase();
+    if (opts.tests !== undefined || commit !== undefined || (opts.run !== undefined && verdict !== 'cleared')) {
+      if (verdict !== 'changes' || !qa) fail('--tests, --commit and --run go with changes by xf-qa, and --run alone with cleared');
+      if (!tests.length || !/^[0-9a-f]{7,64}$/.test(commit ?? '') || !opts.run) fail('--tests, --commit and --run go together: the test files, the commit (7 digits or more) at which they fail, and the label of the check that failed there');
+      const outside = tests.find((file) => file === '.' || /^(\/|[a-z]:|\.\.(\/|$))/i.test(file));
+      if (outside) fail(`--tests takes files from the repository's root, not "${outside}"`);
+    }
     update(root, slug, (s) => {
       const t = ticketOf(s, id);
       if (t.status !== 'in-review') fail(`${id} is ${t.status}: a verdict is recorded while the ticket is in review`);
       const found = fresh(t).findLast((e) => e.verdict === 'changes' && e.by === opts.by)?.at;
       if (verdict === 'waived' && !s.gates.some((g) => g.id === opts.gate && ['security', 'quality'].includes(g.kind) && g.status === 'approved' && !g.proxy && g.opened > found && holds(g, id) && !g.inherited?.includes(id)))
         fail(`only the human waives a finding: --gate <id> must name an approved security or quality gate that holds ${id}, not only through files it shares, that was opened after the latest finding of ${opts.by}, and that they answered themselves`);
-      t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, at: now() });
+      if (verdict === 'cleared') {
+        const { finding, run } = clearance(t, opts.run);
+        const text = `"${run.label}" failed at ${finding.commit} and passes at ${run.sha}, with ${finding.tests.join(', ')} unchanged`;
+        t.evidence.push({ kind: 'review', by: finding.by, verdict, text, at: now() });
+        return;
+      }
+      const held = {};
+      if (tests.length) {
+        const [before] = findings(t);
+        if (before)
+          fail(`${before.by} has recorded changes on ${id} before, and a run clears only the first and only finding, those of xf-reviewer and xf-security aside. Record this one without --tests, --commit and --run: xf-qa then looks again`);
+        // The check that shows the finding: the last one of this round with that label, at that commit, on a clean tree.
+        // One that could not start (126, 127) or was stopped says nothing about the tests.
+        const failed = fresh(t).findLast((e) => e.kind === 'run' && e.label === opts.run && !e.dirty && sameCommit(e.sha, commit));
+        if (!failed || [0, 126, 127].includes(failed.exit) || failed.signal)
+          fail(`no run "${opts.run}" stands as failed at ${commit}, a commit of this round, on a clean tree. Check out that commit, run the tests with xf-run --ticket ${id} --label "${opts.run}" -- <command>, and record this again`);
+        // Earlier versions recorded no directory: the root is what they were told to use.
+        Object.assign(held, { tests, commit, run: opts.run, cmd: failed.cmd, dir: failed.dir ?? '' });
+      }
+      t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, ...held, at: now() });
     });
     say(`${id}: ${verdict} by ${opts.by}`);
   },
@@ -1269,9 +1502,17 @@ const commands = {
     const cwd = path.resolve(opts.cwd ?? process.cwd());
     const quoted = rest.map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a)).join(' ');
     const label = opts.label ?? quoted;
+    // A repository's fsmonitor setting names a program that git would start.
+    const git = (...args) => spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], { cwd, encoding: 'utf8' }).stdout?.trim() ?? '';
+    // The options are named, because a user's settings may hide untracked files and changes in submodules.
+    const standing = () => {
+      const out = git('status', '--porcelain=v2', '--branch', '--untracked-files=normal', '--ignore-submodules=none');
+      return { sha: out.match(/^# branch\.oid ([0-9a-f]+)$/m)?.[1], dirty: /^[^#]/m.test(out) };
+    };
+    const before = standing();
     const started = Date.now();
     const chunks = [];
-    const exit = await new Promise((resolve) => {
+    const [exit, signal] = await new Promise((resolve) => {
       const io = { cwd, stdio: ['ignore', 'pipe', 'pipe'] };
       const child = process.platform === 'win32' ? spawn(quoted, { ...io, shell: true }) : spawn(rest[0], rest.slice(1), io);
       // An interrupted check is still a result: pass the signal on and record what happened.
@@ -1283,19 +1524,25 @@ const commands = {
         });
       child.on('error', (error) => {
         chunks.push(Buffer.from(`${error.message}\n`));
-        resolve(127);
+        resolve([127]);
       });
-      child.on('close', (code) => resolve(code ?? 1));
+      child.on('close', (code, signal) => resolve([code ?? 1, signal ?? undefined]));
     });
-    // A repository's fsmonitor setting names a program that git would start.
-    const git = (...args) => spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], { cwd, encoding: 'utf8' }).stdout?.trim() ?? '';
+    const { sha, dirty } = standing();
     const name = `${now().replace(/[:.]/g, '-')}-${label.replace(/[^\w.-]+/g, '-').slice(0, 40)}.log`;
     const output = Buffer.concat(chunks).subarray(-LOG_LIMIT);
     const log = put(root, [slug, 'evidence', opts.ticket, name], output);
     if (exit !== 0 && !opts.verbose) process.stderr.write(`${output.toString().trimEnd().split('\n').slice(-TAIL_LINES).join('\n')}\n`);
-    update(root, slug, (s) =>
-      ticketOf(s, opts.ticket).evidence.push({ kind: 'run', label, cmd: quoted, exit, ms: Date.now() - started, sha: git('rev-parse', '--short', 'HEAD') || 'no-git', dirty: Boolean(git('status', '--porcelain')), at: now(), log: path.relative(root, log) }),
-    );
+    // Git prints the object of each name, and stops at one that does not exist.
+    const same = (commit, file) => /^([0-9a-f]+)\n\1$/.test(git('rev-parse', `${commit}:${file}`, `${sha}:${file}`));
+    update(root, slug, (s) => {
+      const t = ticketOf(s, opts.ticket);
+      const finding = testable(t);
+      const changed = finding?.tests.filter((file) => !same(finding.commit, file));
+      // Where the histories meet is the finding's own commit only when this one contains it.
+      const contains = finding && git('merge-base', finding.commit, `${sha}`).startsWith(finding.commit);
+      t.evidence.push({ kind: 'run', label, cmd: quoted, exit, signal, ms: Date.now() - started, sha: sha?.slice(0, 12) ?? 'no-git', dirty: before.dirty || dirty || before.sha !== sha, dir: git('rev-parse', '--show-prefix'), contains, changed, at: now(), log: path.relative(root, log) });
+    });
     process.stderr.write(`xf: recorded "${label}" for ${opts.ticket}: ${exit === 0 ? 'pass' : `FAIL (exit ${exit})`} (${path.relative(root, log)})\n`);
     process.exitCode = exit;
   },
@@ -1313,20 +1560,41 @@ const commands = {
     const ids = s.tickets.map((t) => t.id);
     const problems = [
       ...graphProblems(s),
+      // While the launch gate is open, the plan stays as the human reads it.
+      ...(s.gates.some((g) => g.kind === 'launch' && g.status === 'open') ? [] : unsized(s)),
       ...orphans(s),
       ...ids.filter((id, i) => ids.indexOf(id) !== i).map((id) => `duplicate ticket id ${id}`),
       ...s.tickets.filter((t) => t.status === 'accepted' && unproven(t)).map((t) => `${t.id} is accepted but ${unproven(t)}`),
-      ...owners(s).flatMap((a, i, all) => all.slice(i + 1).filter((b) => overlap(a, b)).map((b) => `${a.id} and ${b.id} are in flight on the same files`)),
+      ...owners(s).flatMap((a, i, all) => all.slice(i + 1).filter((b) => clash(s, a, b)).map((b) => `${a.id} and ${b.id} are in flight on the same files`)),
       ...s.gates.flatMap((g) => g.blocks.filter((id) => id !== '*' && !ids.includes(id)).map((id) => `gate ${g.id} holds unknown ticket ${id}`)),
       ...(STATUS.includes(s.status) ? [] : [`unknown status "${s.status}"`]),
-      ...(count(s, 'in-progress') > s.mandate.maxWriters ? [`${count(s, 'in-progress')} writers exceed the limit of ${s.mandate.maxWriters}`] : []),
+      ...(writers(s) > s.mandate.maxWriters ? [`${writers(s)} writers exceed the limit of ${s.mandate.maxWriters}`] : []),
       ...(!PRE_LAUNCH.includes(s.status) && !launched(s) ? [`status is ${s.status} without an approved launch gate`] : []),
       ...(s.status === 'shaping' && s.tickets.some((t) => t.status !== 'todo') ? ['tickets have moved while the initiative is still shaping'] : []),
       ...(s.status === 'waiting-human' && !s.gates.some((g) => g.status === 'open') ? ['waiting-human without an open gate'] : []),
       ...(s.status === 'done' ? [...unsettled(s).map((problem) => `done, but ${problem}`), ...(shipped(s) ? [] : ['done without a standing ship approval'])] : []),
     ];
+    for (const warning of unguarded(root, s)) say(warning);
     if (problems.length) fail(`${problems.length} problem(s):\n- ${problems.join('\n- ')}`);
     say(`${slug}: state is consistent`);
+  },
+
+  usage({ root, slug, opts }) {
+    const state = read(root, slug);
+    if (!process.env.CLAUDECODE) return say(opts.json ? JSON.stringify({ missing: 'xf cannot read the usage on this host' }) : 'xf cannot read the usage on this host: it knows only the transcripts of Claude Code, from inside a session');
+    const { rows, skipped } = spent(root, state);
+    if (opts.json) return say(JSON.stringify({ estimate: true, since: state.created, weights: WEIGHT, rows, skipped }, null, 2));
+    if (skipped) say(`Not counted: ${skipped} file(s) that could not be read whole.`);
+    if (!rows.length) return say(`no usage since ${state.created} in the transcripts of this repository`);
+    say([
+      `Tokens since ${state.created}, an estimate: from Claude Code's transcripts, every session in this repository included.`,
+      '',
+      '| Ticket | Role | Agents | Input | Cache write | Cache read | Output | Share of cost |',
+      '|---|---|---|---|---|---|---|---|',
+      ...rows.map((row) => `| ${[row.ticket ?? '', row.role.replace(/[|\n]/g, ' '), row.agents || '', ...[row.input, row.cacheWrite, row.cacheRead, row.output].map((n) => n.toLocaleString('en-US')), `${(row.share * 100).toFixed(1)}%`].join(' | ')} |`),
+      '',
+      `The share weighs input ${WEIGHT.input}, cache read ${WEIGHT.cacheRead}, cache write ${WEIGHT.cacheWrite} (${WEIGHT.cacheWriteHour} for one hour) and output ${WEIGHT.output}, and every model alike.`,
+    ].join('\n'));
   },
 
   context({ root, opts }) {
@@ -1364,9 +1632,11 @@ const commands = {
         const ask = s.status === 'waiting-human' ? forProxy(s) : [];
         if (s.status !== 'delivering' && (!ask.length || waitingOnWorkers)) continue;
         const { start } = schedule(s);
-        const moving = owners(s);
+        const flying = s.tickets.filter((t) => moving(t) && !t.held);
         const settled = !unsettled(s).length;
-        const stuck = !start.length && !moving.length && !settled;
+        const stuck = !start.length && !flying.length && !settled;
+        const parked = s.tickets.some((t) => !t.held && (t.status === 'blocked' || (!SETTLED.includes(t.status) && holding(s, t.id).length)));
+        if (stuck && !parked && s.tickets.some(heldElsewhere)) continue;
         if (!start.length && !stuck && waitingOnWorkers) continue;
         const marker = ws(root, slug, '.guard.json');
         const print = JSON.stringify([s.status, s.aways.length, s.tickets.map((t) => [t.id, t.status, t.reviews, t.evidence.length]), s.gates.map((g) => g.status)]);
@@ -1375,7 +1645,7 @@ const commands = {
         const reason = ask.length ? `XtremeFlow: the human is away and left their gates to an approver. Send ${ask.map((g) => `${g.id} (${g.kind})`).join(', ')} to the role agent xf-approver, then record its ruling: node "${SELF}" gate resolve <id> --proxy xf-approver --note "<why>"${gone(s).onTrust ? ' --report <file with its report>' : ''}.` : [
           `XtremeFlow: "${s.title}" is still delivering (${count(s, 'accepted')}/${s.tickets.filter((t) => t.status !== 'dropped').length} tickets accepted). Keep the loop running.`,
           start.length ? `Start now: ${start.map((t) => t.id).join(', ')}.` : '',
-          moving.length ? `In flight: ${moving.map((t) => `${t.id} (${t.status})`).join(', ')}.` : '',
+          flying.length ? `In flight: ${flying.map((t) => `${t.id} (${t.status})`).join(', ')}.` : '',
           settled ? `${nextStep(s)}.` : '',
           stuck ? 'No ticket can proceed (held by a gate, blocked, or waiting on blocked work): the state must say so.' : '',
           `To stop instead, record why: node "${SELF}" set-status paused --next "<where to pick up>" (blocked for an obstacle; waiting-human needs an open gate).`,

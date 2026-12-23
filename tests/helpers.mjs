@@ -39,6 +39,18 @@ export function repo() {
   return { dir, xf, run, ok, no, state };
 }
 
+// Real git, for what depends on commits. gitted() turns a throwaway repository into one that git knows.
+export const git = (cwd, ...args) => {
+  const out = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@x.test', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+  assert.equal(out.status, 0, `git ${args.join(' ')}: ${out.stderr}`);
+  return out.stdout.trim();
+};
+export function gitted(r, format = 'sha1') {
+  fs.rmdirSync(path.join(r.dir, '.git'));
+  git(r.dir, 'init', '-q', `--object-format=${format}`);
+  return r;
+}
+
 export const stateFile = (r, slug = 'demo') => path.join(r.dir, '.xtremeflow', slug, 'state.json');
 export const patch = (r, change) => {
   const state = r.state();
@@ -46,16 +58,20 @@ export const patch = (r, change) => {
   fs.writeFileSync(stateFile(r), JSON.stringify(state));
 };
 
+// What every ticket needs before the launch.
+export const SIZED = ['--model', 'sonnet', '--effort', 'medium'];
+
 // An initiative with three tickets (T-2 and T-3 depend on T-1) that has passed the launch gate.
 // It does so on a host without a conversation: a test that needs one calls session() afterwards.
 export function launched(allow = 'commit,push') {
   delete process.env.CLAUDECODE;
   const r = repo();
-  r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--files', 'src/api/**');
-  r.ok('ticket', 'add', 'T-2', '--title', 'UI', '--deps', 'T-1', '--files', 'src/ui/**');
-  r.ok('ticket', 'add', 'T-3', '--title', 'E2E', '--type', 'e2e', '--deps', 'T-1', '--files', 'e2e/**');
-  r.ok('gate', 'open', 'launch', '--question', 'Approve plan and mandate?');
+  // One process for the whole plan: most tests begin here.
+  r.ok('init', 'demo', '--title', 'Demo',
+    '+', 'ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '--files', 'src/api/**',
+    '+', 'ticket', 'add', 'T-2', '--title', 'UI', ...SIZED, '--deps', 'T-1', '--files', 'src/ui/**',
+    '+', 'ticket', 'add', 'T-3', '--title', 'E2E', ...SIZED, '--type', 'e2e', '--deps', 'T-1', '--files', 'e2e/**',
+    '+', 'gate', 'open', 'launch', '--question', 'Approve plan and mandate?');
   r.ok('gate', 'resolve', 'G-01', '--approved', '--by', 'maintainer', '--note', 'yes', '--allow', allow);
   return r;
 }
@@ -66,8 +82,7 @@ export const approve = (r, id, by = 'xf-reviewer') => r.ok('review', id, 'approv
 export function finish(r, id) {
   r.ok('ticket', 'set', id, 'in-review');
   pass(r, id);
-  approve(r, id);
-  r.ok('ticket', 'set', id, 'accepted');
+  r.ok('review', id, 'approve', '--by', 'xf-reviewer', '--note', 'no findings', '+', 'ticket', 'set', id, 'accepted');
 }
 export function accept(r, id) {
   r.ok('ticket', 'set', id, 'in-progress');

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ELSEWHERE, guard, launched, patch, repo, until } from './helpers.mjs';
+import { ELSEWHERE, guard, launched, patch, repo, SIZED, until } from './helpers.mjs';
 
 const HOW = /in a terminal of their own: node ".*xf\.mjs" confirm --dir ".*" --slug demo/;
 
@@ -71,7 +71,7 @@ function antigravity(r) {
 function planned() {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--files', 'src/api/**');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '--files', 'src/api/**');
   r.ok('gate', 'open', 'launch', '--question', 'Approve the plan?');
   return { r, ...antigravity(r) };
 }
@@ -330,7 +330,7 @@ test('a host xf cannot read: an away holds for the gates of every initiative, un
   const r = launched('commit');
   patch(r, (s) => s.aways.push({ by: 'ajay', until: until(3), allows: ['commit'], onTrust: true, words: 'start away', message: 'start away', from: new Date().toISOString(), ended: null }));
   r.ok('init', 'side', '--title', 'Side');
-  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', '--slug', 'side');
+  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', ...SIZED, '--slug', 'side');
   r.ok('gate', 'open', 'launch', '--question', '?', '--slug', 'side');
   const theirs = /in a terminal of their own: node ".*" confirm --dir ".*" --slug side/;
   const word = human('yes', '--slug', 'side');
@@ -354,7 +354,7 @@ test('the limits of an away hold in every initiative, and what an approver may d
   const r = launched('commit,push,merge');
   r.ok('init', 'side', '--title', 'Side');
   const side = (...args) => [...args, '--slug', 'side'];
-  r.ok(...side('ticket', 'add', 'S-1', '--title', 'Extra', '--risk', 'high', '--files', 'lib/**'));
+  r.ok(...side('ticket', 'add', 'S-1', '--title', 'Extra', ...SIZED, '--risk', 'high', '--files', 'lib/**'));
   r.ok(...side('gate', 'open', 'launch', '--question', '?'));
   assert.doesNotMatch(r.ok(...side(...human('yes', '--allow', 'commit,push,merge'))), /more than the gate asked for/, 'it named no actions');
   r.ok(...side('ticket', 'set', 'S-1', 'in-progress'));
@@ -368,7 +368,7 @@ test('the limits of an away hold in every initiative, and what an approver may d
   for (const action of ['push', 'merge']) assert.match(r.no(...side('can', action)), new RegExp(`ajay is away and did not leave ${action}.*xf away end --slug demo`));
   assert.match(r.no(...side('ticket', 'edit', 'S-1', '--risk', 'normal')), /the risk stays high/);
   assert.match(r.no(...side('ticket', 'set', 'S-1', 'dropped', '--note', 'x')), /nothing is dropped while the human is away.*Once they are back: xf away end --slug demo/);
-  assert.match(r.ok(...side('ticket', 'add', 'S-2', '--title', 'Again', '--files', 'lib/a')), /with high risk/);
+  assert.match(r.ok(...side('ticket', 'add', 'S-2', '--title', 'Again', ...SIZED, '--files', 'lib/a')), /with high risk/);
   assert.match(r.no(...side('gate', 'resolve', 'G-02', '--approved', '--by', 'ajay', '--note', 'yes')), /closes nothing/);
   assert.match(r.no(...side('review', 'S-1', 'waived', '--by', 'xf-security', '--gate', 'G-02', '--note', 'x')), /only the human waives a finding/);
   r.ok(...side('gate', 'open', 'scope', '--question', '?'));
@@ -383,7 +383,7 @@ test('the limits of an away hold in every initiative, and what an approver may d
 test('a host xf cannot read takes the human\'s word, says so, and names the way to have it confirmed', () => {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED);
   assert.match(r.no('gate', 'open', 'scope', '--question', '?', '--allow', 'push'), /--allow names the actions a launch gate asks for/);
   assert.match(r.no('gate', 'open', 'launch', '--question', '?', '--allow', 'deploy'), /mandate action must be one of/);
   assert.match(r.ok('gate', 'open', 'launch', '--question', '?', '--allow', 'commit'), HOW, 'while there is still a gate to answer');
