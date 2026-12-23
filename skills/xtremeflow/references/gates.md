@@ -65,7 +65,7 @@ No mandate covers these. Each needs its own gate, every time:
 
    The question holds one decision that a sentence can answer. `--blocks` names only the tickets that depend on the answer.
 
-2. **Keep delivering** everything the gate does not hold. A held ticket whose worker has stopped is parked: `xf ticket set <id> blocked --note "gate <gate id>"`. Left `in-progress`, it keeps its writer slot and its file claim, and tickets that need either cannot start.
+2. **Keep delivering** everything the gate does not hold. A held ticket whose worker has stopped is parked: `xf ticket set <id> blocked --note "gate <gate id>"`. Left `in-progress`, it keeps its writer slot and its file claim, and tickets that need either cannot start. A ticket in review whose finding the gate asks about stays `in-review`: parking it starts a new round, and the answer would no longer cover the finding. It takes no writer slot, but it keeps its files.
 
 3. **Present it** when nothing else can move: `xf set-status waiting-human`, then the request from `assets/templates/approval-request.md`, in the chat: a choice in `AskUserQuestion` does not count as an answer. Several open gates go into one request. The Launch and Ship gates hold everything, so opening one sets `waiting-human` by itself.
 
@@ -81,7 +81,7 @@ No mandate covers these. Each needs its own gate, every time:
 
 A gate holds its tickets both ways: `xf` neither starts nor accepts them until it is resolved.
 
-A rejection is an answer: take the alternative the human gave, or re-plan. A rejected launch returns the state to `shaping`: change the plan and open a new launch gate, or, when the human does not want the work delivered, cancel it (`references/deliver.md`, Stopping). A rejected ship is acted on, then asked again. A conditional answer ("yes, but no pull request yet") is resolved as exactly what it allowed, with the condition in the note.
+A rejection is an answer: take the alternative the human gave, or re-plan. A rejected first launch returns the state to `shaping`, a later one to `delivering`: change the plan and open a new launch gate, or, when the human does not want the work delivered, cancel it (`references/deliver.md`, Stopping). A rejected ship is acted on, then asked again. A conditional answer ("yes, but no pull request yet") is resolved as exactly what it allowed, with the condition in the note.
 
 After an approved `scope` or `design` gate, change the plan before work resumes: the criteria in `prd.md` and `tickets/<id>.md`, the tickets in `xf` (`xf ticket add`, `xf ticket edit`, or a drop) and in the tracker, and an ADR for a design choice. `xf check` must pass again. While a launch gate is open the plan is frozen: to change it, the human rejects that gate, and you ask again. After the launch, a lower risk, or a type that ends the high-risk verdicts, needs a `scope` gate opened with `--lowers-risk --blocks <ids>`. `xf` adds what that allows to the question: present it as printed. What a `quality` answer turns into is in `references/deliver.md` (Decide).
 
@@ -91,7 +91,7 @@ Only the human's own answer resolves a gate, or the ruling of an approver they l
 
 ## Leaving out a high-risk check
 
-A `build` or `ops` ticket of high or critical risk is accepted only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. You never propose to leave one out. `xf` cannot tell whether a ticket you add as normal risk really is, nor who wrote a verdict: both rest on you. When the human wants it left out, record it as not run and ask:
+A `build` or `ops` ticket of high or critical risk is accepted only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. You never propose to leave one out. `xf` cannot tell whether a ticket you add as normal risk really is, nor who wrote a verdict: both rest on you. Nor does it know what a gate's question was about: use an answer to waive a finding or drop a ticket only when the question asked for exactly that. When the human wants it left out, record it as not run and ask:
 
 ```text
 xf review <id> changes --by xf-qa --note "not run: <why>" + gate open quality --question "Accept <id> without xf-qa?" --recommend "Run it" --blocks <id>
