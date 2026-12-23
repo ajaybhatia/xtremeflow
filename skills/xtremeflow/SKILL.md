@@ -127,7 +127,7 @@ xf gate open ship --question "Merge and close?" --recommend "..." --allow merge
 xf gate resolve <id> --approved --by <name> --allow merge|none --note "<their words>"
 ```
 
-`--allow` asks for the merge and records whether they allowed it. Leave it out of both when the merge is the human's own or in the mandate. A rejection takes `--rejected` instead. Opening the gate ends your turn, as at launch.
+`--allow` asks for the merge and records whether they allowed it. `none` overrules a mandate that lists `merge`. Leave it out of both when the merge is the human's own or in the mandate. A rejection takes `--rejected` instead. Opening the gate ends your turn, as at launch.
 
 **Rejected**: turn what they asked for into work (`xf ticket reopen` or `xf ticket add`), deliver it through the loop, and open a new Ship gate. An approval stands until a ticket goes back to work.
 
