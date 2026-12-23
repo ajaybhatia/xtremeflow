@@ -10,6 +10,8 @@ Status: <ready to merge | merged | released>
 |---|---|---|
 | <reference> <title> | <accepted | dropped, and why> | <link> |
 
+<If any:> Verdicts reported by another side: <n>, on <tickets>.
+
 ## Against the PRD
 
 | Requirement | Met | Proof |

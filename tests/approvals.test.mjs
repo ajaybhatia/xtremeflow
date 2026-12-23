@@ -202,6 +202,79 @@ test('a resumed session accepts the account that the human named in an earlier a
   }
 });
 
+test('an account that owns, held or reported on a ticket answers no gate by link, unless it is known as the human\'s own', () => {
+  const { r, talk } = planned();
+  talk.adds(typed('Approved. Sam is sam-dev, and I am ajaybhatia.'));
+  r.ok('gate', 'resolve', 'G-01', '--approved', '--by', 'ajay', '--note', 'Approved.', '--allow', 'commit');
+  r.ok('ticket', 'add', 'T-2', '--title', 'UI', ...SIZED, '--files', 'src/ui/**');
+  const start = fs.readFileSync(stateFile(r));
+  const [me, sam] = ['ajaybhatia', 'sam-dev'];
+  const edit = (...edits) => () => r.ok(...edits.flatMap(([id, ...more]) => ['ticket', 'edit', id, ...more, '+']).slice(0, -1));
+  const own = (first, second) => edit(['T-1', '--owner', first], ...(second ? [['T-2', '--owner', second]] : []));
+  const drop = (id) => r.ok('ticket', 'set', id, 'dropped', '--note', 'x');
+  const then = (...steps) => () => steps.forEach((step) => step());
+  const gate = (more) => () => patch(r, (s) => s.gates.push({ ...s.gates[0], id: 'G-02', kind: 'design', by: me, ...more }));
+  const byLink = () => {
+    r.ok('gate', 'open', 'design', '--question', 'Which?');
+    talk.adds(...fetch([posted()]));
+    r.ok(...inTracker().with(2, 'G-02'));
+  };
+  const inChat = (...more) => () => {
+    r.ok('gate', 'open', 'design', '--question', 'Which?');
+    talk.adds(typed('The first.'));
+    r.ok('gate', 'resolve', 'G-02', '--approved', '--by', me, '--note', 'The first.', ...more);
+  };
+  const shared = own(me, 'kim');
+  const cases = {
+    'alone, the owner of every ticket': [me, own('AjayBhatia', '@ajaybhatia'), true],
+    'alone, with a later ticket that has no owner': [me, own(me), true],
+    'alone, with a dropped ticket': [me, then(own(me, me), () => drop('T-2')), true],
+    'alone, but the only ticket with an owner was dropped': [me, then(own(me), () => drop('T-1')), false],
+    'a dropped ticket was somebody else\'s': [me, then(shared, () => drop('T-2')), false],
+    'nobody of the plan': [me, own(sam), true],
+    'a name that only begins like the owner\'s': [sam, own('sam-dev-2'), true],
+    'an owner': [sam, own('Sam-Dev', me), false],
+    'an owner before, now nobody': [sam, then(own(sam), own('')), false],
+    'an owner before, now somebody else': [sam, then(own(sam), own(me)), false],
+    'the owner of every ticket, one of which was somebody else\'s': [sam, then(own('kim'), own(sam, sam)), false],
+    'the owner of every ticket, with claims on': [sam, then(own(sam, sam), () => r.ok('set', '--claims', 'origin', '--branch-model', 'trunk')), false],
+    'one of two owners': [sam, own('sam-dev and ana'), false],
+    'an owner by name and account': [sam, own('Sam (sam-dev)'), false],
+    'an owner by address': [sam, own('github.com/sam-dev'), false],
+    'an owner with a character that does not show': [sam, own('sam\u200c-dev', me), false],
+    'a holder, as sync writes two': [sam, edit(['T-1', '--held', 'kim, sam-dev']), false],
+    'a holder before': [sam, then(edit(['T-1', '--held', '@sam-dev']), edit(['T-1', '--held', 'none'])), false],
+    'a holder in a state of 1.3.0, before': [sam, then(() => patch(r, (s) => { s.tickets[0].held = sam; }), edit(['T-1', '--held', 'none'])), false],
+    'who reported a verdict': [sam, () => patch(r, (s) => s.tickets[0].evidence.push({ kind: 'review', by: 'xf-reviewer', verdict: 'approve', reportedBy: sam, ref: '#34', at: BEFORE })), false],
+    'the human, who owns some, after an answer in the chat': [me, then(shared, inChat()), false],
+    'the same, with a link added to it': [me, then(shared, inChat('--link', LINK)), false],
+    'the same, after an answer by link': [me, then(byLink, shared), true],
+    'the same, after xf confirm': [me, then(shared, gate({ checked: 'terminal', said: undefined })), true],
+    'the same, after an answer that was not checked': [me, then(shared, gate({ checked: false, said: undefined, link: LINK })), false],
+  };
+  for (const [name, [by, before, passes]] of Object.entries(cases)) {
+    fs.writeFileSync(stateFile(r), start);
+    before();
+    const id = `G-0${r.state().gates.length + 1}`;
+    r.ok('gate', 'open', 'design', '--question', 'Cache?');
+    talk.adds(...fetch([posted({ author: { login: by } })]));
+    const out = r.xf(inTracker(LINK, by).with(2, id));
+    assert.match(out.stdout + out.stderr, passes ? new RegExp(`${id}: approved by ${by}`) : new RegExp(`${id}: ${by} is, .* no answer of the human.* in the chat.* with their own name as --by.* confirm`), name);
+  }
+  // Their own words in the chat close it, whatever the name.
+  fs.writeFileSync(stateFile(r), start);
+  own(sam)();
+  r.ok('gate', 'open', 'design', '--question', 'Cache?');
+  talk.adds(typed('Go ahead.'));
+  r.ok('gate', 'resolve', 'G-02', '--approved', '--by', sam, '--note', 'Go ahead.', '--link', LINK);
+  // Also where no conversation can be read. An answer without a link is taken as before.
+  const other = planned().r;
+  const there = (...args) => other.xf(args, ELSEWHERE);
+  other.ok('ticket', 'edit', 'T-1', '--held', sam);
+  assert.match(there(...inTracker(LINK, sam)).stderr, /sam-dev is, .* no answer of the human/);
+  assert.match(there(...inTracker()).stdout, /G-01: approved by ajaybhatia \(not checked/);
+});
+
 test('a tracker answer is one record with the link, the account, the words and a later date', () => {
   const { r, talk } = planned();
   const cases = {

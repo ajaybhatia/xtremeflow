@@ -291,7 +291,7 @@ It shows each question that waits, and you type the answer. Enter skips one. It 
 
 The checks themselves run through a second script, `xf-run`, which stays under your agent's normal permission prompts.
 
-A third, `xf-ticket`, starts and finishes a ticket: branch, worktree, state, and on GitHub the assignee, the labels and the evidence comment. It runs only git and `gh`, but it does change branches and write on GitHub, so allowing it is a bigger step than allowing `xf`.
+A third, `xf-ticket`, starts and finishes a ticket: branch, worktree, state, and on GitHub the assignee, the labels and the evidence comment. For several people it can claim tickets as `claim/` branches on your remote. It runs only git and `gh`, but it does change branches and write on GitHub, so allowing it is a bigger step than allowing `xf`.
 
 On Claude Code, `xf usage` estimates the tokens each role and ticket took. Between tickets the agent may tell you that it is a good moment to clear the session. That is safe until it starts the next ticket: a new session goes on from the saved state. It does not wait for you to do it.
 
@@ -316,6 +316,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies 
 - Going away is new. It is tested against the format of recorded Claude Code sessions, but it has not been through a long unattended run.
 - Checked approvals and away mode on Antigravity, and away mode on Codex, are built and tested, and not yet run live. On Claude Code and OpenCode one small unattended run each has been done.
 - The ticket lead has not been run live as part of a delivery, and what it does to the cost has not been measured.
+- Two real people have not yet delivered one plan together, and claims have not been tried on a hosted remote.
 - Codex support and four of the trackers were written from documentation and have not been run.
 - It has not been run on Windows.
 - Several agents working on a feature use more tokens than one. Triage keeps small work small, and the fast tier is used wherever it is enough.
@@ -325,7 +326,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies 
 ```text
 skills/xtremeflow/
   SKILL.md               the core every agent loads
-  references/            nineteen guides, loaded when needed
+  references/            twenty guides, loaded when needed
   roles/                 implementer, QA, E2E, reviewer, security reviewer, ticket lead, approver
   assets/                templates, the activation block, model mappings
   scripts/xf.mjs         the state machine

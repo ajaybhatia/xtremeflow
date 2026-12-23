@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 const STATUS = ['shaping', 'delivering', 'waiting-human', 'blocked', 'paused', 'done', 'cancelled'];
+const REMOTE = /^[A-Za-z0-9][\w.-]*$/;
 const TICKET_ID = /^[A-Za-z0-9][\w.-]*$/;
 const TICKET_TYPE = ['build', 'qa', 'e2e', 'security', 'ops', 'docs'];
 const GATE_KIND = ['launch', 'ship', 'scope', 'design', 'one-way-door', 'security', 'spend', 'quality', 'outward', 'production'];
@@ -68,6 +69,9 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
   init <slug> --title "..." [--track ${TRACK.join('|')}] [--risk ${RISK.join('|')}]
   set [--title ..] [--track ..] [--risk ..] [--tracker kind:project] [--parent ref]
       [--branch-model single|integration|trunk] [--base b] [--integration b] [--next ".."]
+      [--claims <remote>|none]
+             --claims, when more than one person delivers: xf-ticket start first claims the ticket on that remote,
+             where only one can win. xf itself never goes there
   status [--json]                    where the initiative stands
   set-status <${STATUS.join('|')}> [--next ".."]
              blocked, paused and cancelled need --next: why, and where to pick up
@@ -78,10 +82,12 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              without --risk it takes the initiative's
              a ticket without --files, or with an absolute path or one outside the repository,
              claims the whole tree, so it runs alone
-  ticket edit <id> [same options as add] [--branch b] [--held <who>|none]
+  ticket edit <id> [same options as add] [--branch b] [--held <who>|none] [--open-part ".."|none]
              --held: that person builds it elsewhere. next does not start it, its files count as claimed (not
              against the tickets it still waits for), and it takes no writer's place. Accepting it needs the same proof
              --held none: it is ours again. At work, it then needs its files to itself and a free writer's place
+             --open-part "<what is still to come>": a pull request of it was merged and another one follows. Until
+             --open-part none it cannot be accepted, and what depends on it waits
              while a launch gate is open, only --ref, --branch, --owner, --held and --note: the human is reading the plan
              after the launch, a lower risk, or a type that ends the high-risk verdicts (below), needs
              a scope gate opened since with --lowers-risk --blocks <id>, which the human approved
@@ -92,7 +98,8 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              quality gate opened since with --blocks <id>
              accepting one names the open tickets that depend on it, for the hand-off
   ticket reopen <id> --note ".."     an accepted ticket turned out to be wrong
-  next [--json]                      tickets that may start now
+  next [--owner <name>] [--json]     tickets that may start now
+             --owner: only those that the plan gives to that person. It says how many more could start and have no owner
   review <ticket> <${VERDICT.join('|')}> --by <reviewer> --note "<findings and rulings>"
              waived sets aside a finding made since the work last started: add --gate <id>, a security or quality gate opened
              for this ticket after that reviewer's latest finding, which they approved
@@ -106,6 +113,10 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              has started again since, and the same command now passes in the same directory, at a later commit
              that contains that one, on a clean tree, with those files unchanged. Accepting the ticket, or a change of
              its risk or type, ends this: xf-qa looks again
+  review <ticket> approve|changes --by <role> --reported-by <who> --ref <pull request> [--note ".."]
+             a verdict from the side that built the ticket: only while it is held, from its only start here, and
+             only by who holds it. It is shown as reported and counts beside this side's verdicts, but replaces none of
+             them, and no run clears it. The checks still have to pass here
   gate open <${GATE_KIND.join('|')}>
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
@@ -164,6 +175,8 @@ const list = (value) => (value ?? '').split(',').map((x) => x.trim()).filter(Boo
 const oneOf = (value, allowed, what) => (allowed.includes(value) ? value : fail(`${what} must be one of: ${allowed.join(', ')}`));
 const latest = (items, key) => [...new Map(items.map((item) => [item[key], item])).values()];
 const flat = (text) => String(text).toLowerCase().replace(/\s+/g, ' ').trim();
+// The name of an account, however it was written.
+const bare = (name) => flat(name).replace(/^@/, '');
 const parsed = (text) => {
   try {
     return JSON.parse(text);
@@ -617,6 +630,19 @@ function free(state, t) {
   if (gates.length) fail(`${t.id} is held by open gate ${gates.map((g) => g.id).join(', ')}`);
 }
 
+// Who holds a ticket, in small letters: sync writes several with commas between them.
+const holdersOf = (t) => [t.held ?? '', ...list(t.held)].map(bare);
+
+// Remembers who owned or held a ticket until now: they stay somebody of this plan.
+function parted(state, name) {
+  if (name) state.people = [...new Set([...(state.people ?? []), name])];
+}
+
+// Refuses to accept a ticket whose last part is still to come.
+function whole(t) {
+  if (t.openPart) fail(`${t.id} cannot be accepted, a part is still open: ${t.openPart}. Once that is merged too: xf ticket edit ${t.id} --open-part none`);
+}
+
 function cycle(tickets) {
   const deps = new Map(tickets.map((t) => [t.id, t.deps]));
   const seen = new Map();
@@ -704,13 +730,30 @@ function onlyHuman(state, gate, approving) {
 }
 const forProxy = (state) => state.gates.filter((g) => g.status === 'open' && !onlyHuman(state, g, true));
 
+// Whether the human answered this gate from the account that it was closed by. In the chat, that is only a name the orchestrator gave.
+const byLink = (g) => Boolean(g.checked && !g.proxy && g.link && !g.said);
+
+// Whether an account is a colleague's: it is one that the plan names, now or before, as owner, holder or reporter
+// of a ticket. It is the human's own when they answered by link from it or typed it in xf confirm, or when they
+// work alone: claims are off, the plan names no other account, and it owns a ticket that was not dropped.
+function colleague(state, by) {
+  const shown = (name) => bare(name.replace(/\p{Cf}/gu, ''));
+  const names = [...(state.people ?? []), ...state.tickets.flatMap((t) => [t.owner, t.held, ...t.evidence.map((e) => e.reportedBy)])].filter(Boolean).map(shown);
+  const is = (name) => shown(name) === shown(by);
+  if (!names.some((name) => is(name) || mentions(name.replaceAll('/', ' '), shown(by)))) return false;
+  if (state.gates.some((g) => (byLink(g) || g.checked === 'terminal') && is(g.by))) return false;
+  return Boolean(state.claims) || !names.every(is) || !state.tickets.some((t) => t.status !== 'dropped' && t.owner);
+}
+
 // The human's answer to a gate, once it is proven as far as this host allows.
 function byHuman(root, state, gate, { by, note, link }) {
   const confirm = confirmBy(root, state.slug);
   const { missing, said, results } = conversation(confirm);
   const [away] = missing ? limiting(root, state) : [];
   if (away) fail(`${gate.id}: ${away.by} is away (${away.slug}), and ${missing}, so an answer given here closes nothing. They answer in a terminal of their own: ${confirm}${endFirst(root, state, away)}`);
-  if (missing) return { by, checked: false };
+  const other = link && colleague(state, by);
+  const notTheirs = () => fail(`${gate.id}: ${by} is, or was, an owner, holder or reporter of a ticket in this plan, so a comment from it is no answer of the human, also when they named it here. They answer in the chat, which you record with their own name as --by, or in a terminal of their own: ${confirm}`);
+  if (missing) return other ? notTheirs() : { by, checked: false };
   const since = sinceLeft(root, gate.opened);
   const found = answer(said, note, since);
   if (found) return { by, checked: true, message: found.text, said: found.at };
@@ -719,9 +762,10 @@ function byHuman(root, state, gate, { by, note, link }) {
   if (!results) fail(`${gate.id}: xf cannot check a tracker answer on this host. The human confirms it here, or in a terminal of their own: ${confirm}`);
   // Who a gate was closed by is an account only when it was answered in the tracker; otherwise it is a name the orchestrator gave.
   const theirs = [...said.map(({ text }) => text), ...state.aways.map((away) => away.message),
-    ...state.gates.filter((g) => g.checked && !g.proxy).flatMap((g) => [g.link && !g.said ? g.by : '', g.message ?? ''])];
+    ...state.gates.filter((g) => g.checked && !g.proxy).flatMap((g) => [byLink(g) ? g.by : '', g.message ?? ''])];
   if (!theirs.some((text) => mentions(typedIn(text), by)))
     fail(`${gate.id}: the human has not named the account ${by} here, in the answer to an earlier gate or in the one that began an away, so a comment from it is no answer. Ask them, or have them answer in a terminal of their own: ${confirm}`);
+  if (other) notTheirs();
   const posted = comment(results, { link, by, note }, since)
     ?? fail(`${gate.id}: no tracker record ${when} has this link, ${by} as its author and these words. Fetch the comment as JSON, in a call of its own, with gh or glab (issue, pr or mr view, or api on that issue or comment, without --jq or --template) or an MCP tool for issues, and pass the link as that prints it (on GitLab the issue's, fetched with its comments). A tracker that gives no such record: have the human confirm the answer here, or in a terminal of their own: ${confirm}`);
   return { by, checked: true, message: posted.body };
@@ -799,6 +843,13 @@ const plain = (text) => text.replace(HIDDEN, ' ');
 // In JSON they are written as escapes, so that who parses it gets what the state holds.
 const asJson = (value) => JSON.stringify(value, null, 2).replace(HIDDEN, (found) => found.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''));
 
+// The text of an option that takes one line, trimmed. Two joiners are part of how some names are written.
+function oneLine(name, value) {
+  const text = ['owner', 'held', 'reported-by'].includes(name) ? value.replace(/[\u200c\u200d]/g, '') : value;
+  if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text)) fail(`--${name} takes one line of text, without formatting characters`);
+  return text.trim();
+}
+
 // What waits for the human, as `xf confirm` shows it: the text, the answers it takes, and how one is recorded.
 function questions(state) {
   const { allows: allowed, maxWriters, maxFixCycles } = state.mandate;
@@ -870,6 +921,14 @@ const unsized = (state) => (launched(state) ? [] : state.tickets.filter((t) => t
 }));
 const planProblems = (state) => [...(state.tickets.length ? [] : ['the plan has no tickets yet: xf ticket add ...']), ...graphProblems(state), ...unsized(state)];
 
+// The verdicts that count: the latest of each reviewer. One that another side reported replaces none made here.
+const verdicts = (evidence) => {
+  const all = evidence.filter((e) => e.kind === 'review');
+  return [...new Set([...latest(all, 'by'), ...latest(all.filter((e) => !e.reportedBy), 'by')])];
+};
+const whose = (e) => `${e.by}${e.reportedBy ? `, reported by ${e.reportedBy}, ${e.ref}` : ''}`;
+const reported = (ticket) => verdicts(fresh(ticket)).filter((e) => e.reportedBy);
+
 // Why a ticket cannot be accepted yet, or null. Since its work last started, the latest run of
 // every check must have passed, and no reviewer's latest verdict may still ask for changes.
 function unproven(ticket) {
@@ -878,9 +937,9 @@ function unproven(ticket) {
   const failing = runs.filter((e) => e.exit !== 0).map((e) => e.label);
   if (failing.length) return `its latest run of "${failing.join('", "')}" failed`;
   if (!runs.length && ticket.type !== 'docs') return 'it has no passing run since its work last started: record its checks with xf-run';
-  const reviews = latest(proof.filter((e) => e.kind === 'review'), 'by');
+  const reviews = verdicts(proof);
   if (!reviews.length) return `it has no review since its work last started: xf review ${ticket.id} approve|changes --by <reviewer> --note "..."`;
-  const against = reviews.filter((e) => e.verdict === 'changes').map((e) => e.by);
+  const against = reviews.filter((e) => e.verdict === 'changes').map(whose);
   return against.length ? `${against.join(', ')} asked for changes` : null;
 }
 
@@ -894,7 +953,7 @@ const findings = (ticket) => ticket.evidence.filter((e) => e.verdict === 'change
 // QA's finding that a run can clear, or undefined: its latest verdict, when that names a run and is the only
 // finding. Accepting the ticket, or a change of its risk or type, ends it.
 const testable = (ticket) => {
-  const verdict = ticket.evidence.findLast((e) => e.kind === 'review' && speaksAs('xf-qa', e.by));
+  const verdict = ticket.evidence.findLast((e) => e.kind === 'review' && !e.reportedBy && speaksAs('xf-qa', e.by));
   return verdict?.run && findings(ticket).length === 1 && verdict.at > (ticket.settled ?? '') ? verdict : undefined;
 };
 // The finding that the latest run with this label clears, and that run. Refuses when anything is missing.
@@ -931,7 +990,7 @@ const droppedAtRisk = (state) => {
 // Which of the verdicts that high risk owes are missing since the work last started, or null.
 function unchecked(ticket) {
   if (!owesVerdicts(ticket)) return null;
-  const passed = latest(fresh(ticket).filter((e) => e.kind === 'review'), 'by').filter((e) => e.verdict !== 'changes');
+  const passed = verdicts(fresh(ticket)).filter((e) => e.verdict !== 'changes');
   const missing = HIGH_RISK_ROLES.filter((role) => !passed.some((e) => speaksAs(role, e.by)));
   return missing.length ? `${ticket.risk} risk needs a passing verdict from ${missing.join(', ')} since its work last started, by that name alone or followed by a comma or a bracket. Only the human leaves one out: references/gates.md, Leaving out a high-risk check` : null;
 }
@@ -960,23 +1019,28 @@ function unguarded(root, state) {
     .map((t) => `warning: design.md gives risk ${row[risk]} to ${t.id}, and no acceptance criterion in tickets/${t.id}.md names it as (${row[risk]})`)).map(plain);
 }
 
-// Which todo tickets may start now, and why the others must wait.
-function schedule(state) {
+// Which todo tickets may start now, and why the others must wait. With an owner, only that owner's:
+// what another could start claims its files as before, but it is started elsewhere and takes no writer's place here.
+function schedule(state, owner) {
   const done = new Set(state.tickets.filter((t) => t.status === 'accepted').map((t) => t.id));
   const start = [];
   const wait = [];
+  const others = [];
   for (const t of state.tickets.filter((x) => x.status === 'todo')) {
     const missing = t.deps.filter((d) => !done.has(d)).map((d) => (state.tickets.find((x) => x.id === d)?.status === 'dropped' ? `${d} (dropped)` : d));
     const gates = holding(state, t.id);
-    const rival = [...owners(state), ...start].find((other) => clash(state, t, other));
-    if (t.held) wait.push({ id: t.id, why: `held by ${t.held}, elsewhere` });
+    const rival = [...owners(state), ...start, ...others].find((other) => clash(state, t, other));
+    const theirs = owner && t.owner?.toLowerCase() !== owner.toLowerCase();
+    if (theirs) {
+      if (!(t.held || missing.length || gates.length || rival)) others.push(t);
+    } else if (t.held) wait.push({ id: t.id, why: `held by ${t.held}, elsewhere` });
     else if (missing.length) wait.push({ id: t.id, why: `waits for ${missing.join(', ')}` });
     else if (gates.length) wait.push({ id: t.id, why: `held by gate ${gates.map((g) => g.id).join(', ')}` });
     else if (rival) wait.push({ id: t.id, why: `shares files with ${rival.id}` });
     else if (writers(state) + start.length >= state.mandate.maxWriters) wait.push({ id: t.id, why: 'writer limit reached' });
     else start.push(t);
   }
-  return { start, wait };
+  return { start, wait, others };
 }
 
 // Refuses a ticket at work whose files another one claims.
@@ -997,6 +1061,9 @@ function start(state, t) {
   const extended = state.gates.filter((g) => g.kind === 'quality' && g.status === 'approved' && holds(g, t.id)).length;
   if (t.reviews > state.mandate.maxFixCycles + extended)
     fail(`${t.id} has used its ${state.mandate.maxFixCycles} fix cycles: raise a quality gate (xf gate open quality --blocks ${t.id} --question "...")`);
+  // Built elsewhere: somebody else held it at its first start here. A second one is a fix made here.
+  if (t.held && !t.started) t.elsewhere = true;
+  else delete t.elsewhere;
   t.status = 'in-progress';
   t.started = now();
 }
@@ -1014,8 +1081,10 @@ function moveTicket(root, state, t, to, opts) {
   if (to === 'in-review') t.reviews += 1;
   if (to === 'accepted') {
     free(state, t);
+    whole(t);
     const problems = [unproven(t), unchecked(t)].filter(Boolean);
     if (problems.length) fail(`${t.id} cannot be accepted: ${problems.join('; ')}`);
+    parted(state, t.held);
     t.held = null;
     t.settled = now();
   }
@@ -1073,9 +1142,9 @@ function summary(state) {
   const away = gone(state);
   return [
     `${state.slug}: ${state.title}`,
-    `status: ${state.status} | track: ${state.track} | risk: ${state.risk}${state.tracker ? ` | tracker: ${state.tracker}` : ''}`,
+    `status: ${state.status} | track: ${state.track} | risk: ${state.risk}${state.tracker ? ` | tracker: ${state.tracker}` : ''}${state.claims ? ` | claims: ${state.claims}` : ''}`,
     `tickets: ${count(state, 'accepted')}/${live.length} accepted, ${count(state, 'in-progress')} in progress, ${count(state, 'in-review')} in review, ${count(state, 'blocked')} blocked`,
-    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}`),
+    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}${t.openPart ? `  part still open: ${t.openPart}` : ''}${reported(t).map((e) => `  ${e.verdict} by ${whose(e)}`).join('')}`),
     ...(state.status === 'delivering' ? [`start now: ${start.map((t) => t.id).join(', ') || 'nothing'}`, ...wait.map((w) => `  ${w.id} ${w.why}`)] : []),
     ...open.map((g) => `gate ${g.id} ${g.kind} (open${g.blocks.length ? `, holds ${g.blocks.join(', ')}` : ''}): ${g.question}`),
     `mandate: ${m.allows.join(', ') || 'no outward action'} | writers <= ${m.maxWriters} | fix cycles <= ${m.maxFixCycles}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,
@@ -1088,7 +1157,7 @@ function summary(state) {
 function evidenceTable(ticket, all) {
   const of = (kind, key) => {
     const items = (all ? ticket.evidence : fresh(ticket)).filter((e) => e.kind === kind);
-    return all || !key ? items : latest(items, key);
+    return all || !key ? items : kind === 'review' ? verdicts(items) : latest(items, key);
   };
   // It is posted on issues, where a quoted @name would call that person.
   const quiet = (text) => String(text).replace(/@(?=\w)/g, '@ ');
@@ -1096,7 +1165,7 @@ function evidenceTable(ticket, all) {
   const runs = of('run', 'label').map((e) => `| ${cell(e.label)} | \`${cell(e.cmd)}\` | ${e.exit === 0 ? 'pass' : `FAIL (exit ${e.exit})`} | ${(e.ms / 1000).toFixed(1)}s | ${e.sha}${e.dirty ? ' +uncommitted' : ''} |`);
   return [
     ...(runs.length ? ['| Check | Command | Result | Time | Commit |', '|---|---|---|---|---|', ...runs, ''] : []),
-    ...of('review', 'by').map((e) => `- Review by ${quiet(e.by)}: ${e.verdict}${e.gate ? ` at gate ${e.gate}` : ''}. ${quiet(e.text)}`),
+    ...of('review', 'by').map((e) => `- Review by ${quiet(whose(e))}: ${e.verdict}${e.gate ? ` at gate ${e.gate}` : ''}.${e.text ? ` ${quiet(e.text)}` : ''}`),
     ...[...of('link'), ...of('note')].map((e) => `- ${e.label ? `${quiet(e.label)}: ` : ''}${/^https?:\S+$/.test(e.url) ? e.url : quiet(e.url ?? e.text)}`),
   ].join('\n').trimEnd();
 }
@@ -1235,6 +1304,7 @@ const commands = {
       if (opts.tracker) s.tracker = opts.tracker;
       if (opts.parent) s.parent = opts.parent;
       if (opts.next) s.next = opts.next;
+      if (opts.claims !== undefined) s.claims = opts.claims.toLowerCase() === 'none' ? undefined : REMOTE.test(opts.claims) ? opts.claims : fail('--claims takes the name of a git remote, such as origin, or none');
       if (opts['branch-model'] || opts.base || opts.integration)
         s.branch = {
           ...s.branch,
@@ -1242,6 +1312,7 @@ const commands = {
           ...(opts.base && { base: opts.base }),
           ...(opts.integration && { integration: opts.integration }),
         };
+      if (s.claims && s.branch?.model && s.branch.model !== 'trunk' && (opts.claims || opts['branch-model'])) say(`claims are for several people, who deliver on the branch model trunk, and this one is ${s.branch.model} (references/team.md)`);
     });
   },
 
@@ -1269,7 +1340,7 @@ const commands = {
       }
       const t = ticketOf(s, id);
       const asking = s.gates.find((g) => g.kind === 'launch' && g.status === 'open');
-      if (asking && (action === 'add' || (action === 'edit' && ['title', 'type', 'risk', 'deps', 'files', 'model', 'effort'].some((name) => opts[name] !== undefined)) || (action === 'set' && [t.status, to].includes('dropped'))))
+      if (asking && (action === 'add' || (action === 'edit' && ['title', 'type', 'risk', 'deps', 'files', 'model', 'effort', 'open-part'].some((name) => opts[name] !== undefined)) || (action === 'set' && [t.status, to].includes('dropped'))))
         fail(`${asking.id} asks the human about this plan, so it stays as it is. To change it, first record that they reject it: xf gate resolve ${asking.id} --rejected --by <human> --note "<their words>". Then ask again`);
       const since = limiting(root, s).map((away) => away.since ?? away.from).sort()[0];
       const { risk, type, held } = t;
@@ -1286,16 +1357,22 @@ const commands = {
           t.files = list(opts.files);
         }
         for (const name of ['model', 'effort', 'owner', 'held'].filter((name) => opts[name] !== undefined)) {
-          // Two joiners are part of how some names are written.
-          const text = (['owner', 'held'].includes(name) ? opts[name].replace(/[\u200c\u200d]/g, '') : opts[name]);
-          if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(text)) fail(`--${name} takes one line of text, without formatting characters`);
-          if (name === 'held' && !text.trim()) fail('--held takes who builds it, or none');
-          t[name] = text.trim() && !(name === 'held' && text.trim().toLowerCase() === 'none') ? opts[name].trim() : null;
+          const text = oneLine(name, opts[name]);
+          if (name === 'held' && !text) fail('--held takes who builds it, or none');
+          if (['owner', 'held'].includes(name)) parted(s, t[name]);
+          t[name] = text && !(name === 'held' && text.toLowerCase() === 'none') ? opts[name].trim() : null;
           // xf-ticket sync ends only the holds that it set. No option of the command line sets this, or `worktree`.
           if (name === 'held') t.synced = opts.synced;
         }
+        if (opts['open-part'] !== undefined) {
+          const part = oneLine('open-part', opts['open-part']) || fail('--open-part takes what is still to come, or none');
+          const none = part.toLowerCase() === 'none';
+          if (!none && SETTLED.includes(t.status)) fail(`${id} is ${t.status}, so no part of it is open`);
+          t.openPart = none ? undefined : part;
+        }
         // Taken back while at work, it is a writer here like any other.
         if (held && !t.held && moving(t)) {
+          if (t.status === 'in-progress') delete t.elsewhere;
           unshared(s, t);
           if (writers(s) > s.mandate.maxWriters) fail(`writer limit reached (${s.mandate.maxWriters}): ${id} stays with ${held}`);
         }
@@ -1334,19 +1411,23 @@ const commands = {
 
   next({ root, slug, opts }) {
     const state = read(root, slug);
-    const { start, wait } = schedule(state);
+    const owner = opts.owner?.trim();
+    if (owner === '') fail('--owner takes a name');
+    const { start, wait, others } = schedule(state, owner);
+    const unowned = others.filter((t) => !t.owner).length;
     const tickets = [...start, ...wait].map(({ id }) => ticketOf(state, id));
-    if (opts.json) return say(asJson({ status: state.status, start: start.map((t) => t.id), wait, tickets: tickets.map(({ id, model, effort, owner, held }) => ({ id, model, effort, owner, held })) }));
+    if (opts.json) return say(asJson({ status: state.status, start: start.map((t) => t.id), wait, ...(owner && { unowned }), tickets: tickets.map(({ id, model, effort, owner, held }) => ({ id, model, effort, owner, held })) }));
     if (state.status !== 'delivering') say(`(initiative is ${state.status}; tickets start only while delivering)`);
-    say(start.length ? start.map((t) => `start ${t.id}  [${t.type}, ${t.risk}]  ${t.title}${bracketed(assigned(t))}`).join('\n') : 'nothing can start now');
+    say(start.length ? start.map((t) => `start ${t.id}  [${t.type}, ${t.risk}]  ${t.title}${bracketed(assigned(t))}`).join('\n') : `nothing can start now${owner && !state.tickets.some((t) => t.owner?.toLowerCase() === owner.toLowerCase()) ? `: no ticket has the owner ${owner}` : ''}`);
     for (const w of wait) say(`wait  ${w.id}  ${w.why}${bracketed(assigned(ticketOf(state, w.id)))}`);
+    if (unowned) say(`${unowned} more could start and ${unowned === 1 ? 'has' : 'have'} no owner`);
     if (state.status === 'delivering' && count(state, 'accepted') && start.length && !state.tickets.some((t) => moving(t) && !t.held) && !state.gates.some((g) => g.status === 'open'))
       say('a good moment to start a fresh context, unless this one is new: first post the evidence and hand-off notes, and record where to pick up (xf set --next)');
   },
 
   review({ root, slug, pos, opts }) {
     const [id, verdict] = pos;
-    if (!id || !VERDICT.includes(verdict) || !opts.by || !(verdict === 'cleared' ? opts.run : opts.note)) fail(`usage: xf review <ticket> ${VERDICT.join('|')} --by <reviewer> --note "<findings and rulings>" (cleared takes --run <label> instead of --note)`);
+    if (!id || !VERDICT.includes(verdict) || !opts.by || !(verdict === 'cleared' ? opts.run : opts.note ?? opts['reported-by'])) fail(`usage: xf review <ticket> ${VERDICT.join('|')} --by <reviewer> --note "<findings and rulings>" (cleared takes --run <label> instead of --note)`);
     const qa = speaksAs('xf-qa', opts.by);
     if (verdict === 'cleared' && !qa) fail('only a finding of xf-qa is cleared by a run: any other reviewer looks again');
     const tests = list(opts.tests).map((file) => path.posix.normalize(file.replaceAll('\\', '/')).replace(/\/$/, ''));
@@ -1357,8 +1438,16 @@ const commands = {
       const outside = tests.find((file) => file === '.' || /^(\/|[a-z]:|\.\.(\/|$))/i.test(file));
       if (outside) fail(`--tests takes files from the repository's root, not "${outside}"`);
     }
+    const source = {};
+    if (opts['reported-by'] !== undefined || opts.ref !== undefined) {
+      if (!oneLine('reported-by', opts['reported-by'] ?? '') || !/^[\w#!][\w#!./:=?&%~+-]{0,199}$/.test(opts.ref ?? '')) fail('--reported-by <who> and --ref <pull request> go together: who reports the verdict, and the number or address of the pull request it is on, such as "#34"');
+      if (!['approve', 'changes'].includes(verdict) || tests.length || opts.gate !== undefined) fail('a reported verdict is approve or changes: no run and no gate goes with it');
+      Object.assign(source, { reportedBy: opts['reported-by'].trim(), ref: opts.ref });
+    }
     update(root, slug, (s) => {
       const t = ticketOf(s, id);
+      if (source.ref && !t.elsewhere) fail(`${id} has no record that somebody else held it (--held <who>) at its only start here and until its review, so its reviews run here`);
+      if (source.ref && !holdersOf(t).includes(bare(source.reportedBy))) fail(`${id} is held by ${t.held ?? 'nobody'}, and only who holds a ticket reports a verdict on it: otherwise its reviews run here`);
       if (t.status !== 'in-review') fail(`${id} is ${t.status}: a verdict is recorded while the ticket is in review`);
       const found = fresh(t).findLast((e) => e.verdict === 'changes' && e.by === opts.by)?.at;
       if (verdict === 'waived' && !s.gates.some((g) => g.id === opts.gate && ['security', 'quality'].includes(g.kind) && g.status === 'approved' && !g.proxy && g.opened > found && holds(g, id) && !g.inherited?.includes(id)))
@@ -1382,9 +1471,9 @@ const commands = {
         // Earlier versions recorded no directory: the root is what they were told to use.
         Object.assign(held, { tests, commit, run: opts.run, cmd: failed.cmd, dir: failed.dir ?? '' });
       }
-      t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, ...held, at: now() });
+      t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, ...held, ...source, at: now() });
     });
-    say(`${id}: ${verdict} by ${opts.by}`);
+    say(`${id}: ${verdict} by ${whose({ by: opts.by, ...source })}`);
   },
 
   gate({ root, slug, pos, opts }) {
@@ -1402,11 +1491,19 @@ const commands = {
         if (problems.length) fail(problems.join('; '));
         if (opts.allow !== undefined && !whole) fail('--allow names the actions a launch gate asks for: to widen the mandate, open another launch gate');
         const asks = list(opts.allow).map((name) => (target === 'ship' ? oneOf(name, ['merge'], 'what a ship gate asks for') : oneOf(name, MANDATE, 'mandate action')));
-        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: lowers ? `${opts.question} Approving this lets the agent lower the risk of ${blocks.join(', ')}, or change its type, so that xf no longer asks for the QA, review and security verdicts.` : opts.question, recommend: opts.recommend ?? null, blocks, ...(lowers && { lowersRisk: true }), ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
+        const given = target === 'ship' ? s.tickets.filter((t) => t.status === 'accepted').map((t) => [t.id, reported(t)]).filter(([, all]) => all.length) : [];
+        const parts = target === 'ship' ? s.tickets.filter((t) => t.status === 'dropped' && t.openPart).map((t) => `${t.id} (${t.openPart})`) : [];
+        const said = [
+          opts.question,
+          ...(given.length ? [`Verdicts that another side reported and nobody made here: ${given.reduce((sum, [, all]) => sum + all.length, 0)} (${given.map(([ticket, all]) => `${ticket}: ${all.length}, by ${[...new Set(all.map((e) => e.reportedBy))].join(' and ')}`).join('; ')}).`] : []),
+          ...(parts.length ? [`Dropped with a part still open: ${parts.join(', ')}.`] : []),
+        ].join(' ');
+        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: lowers ? `${opts.question} Approving this lets the agent lower the risk of ${blocks.join(', ')}, or change its type, so that xf no longer asks for the QA, review and security verdicts.` : said, recommend: opts.recommend ?? null, blocks, ...(lowers && { lowersRisk: true }), ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
         s.gates.push(gate);
         if (whole) moveInitiative(s, 'waiting-human');
-        if (lowers) return say(`${gate.id}\nAsk them this: ${gate.question}`);
-        return say(whole ? `${[gate.id, `status: ${s.status}`, ...(target === 'ship' ? droppedAtRisk(s) : [])].join('\n')}\nThe human answers here, or in a terminal of their own: ${confirmBy(root, slug)}` : gate.id);
+        const ask = `Ask them this: ${gate.question}`;
+        if (lowers) return say(`${gate.id}\n${ask}`);
+        return say(whole ? `${[gate.id, `status: ${s.status}`, ...(said === opts.question ? [] : [ask]), ...(target === 'ship' ? droppedAtRisk(s) : [])].join('\n')}\nThe human answers here, or in a terminal of their own: ${confirmBy(root, slug)}` : gate.id);
       }
       if (action !== 'resolve') fail('usage: xf gate open <kind> ... | xf gate resolve <id> --approved|--rejected --by <human> --note "<their words>"');
       const gate = s.gates.find((g) => g.id === target) ?? fail(`no gate "${target}"`);
@@ -1787,6 +1884,6 @@ export const refusals = (name, work) => work.catch((error) => {
 export const cli = (argv, { exec = false } = {}) => refusals('xf', main(argv, exec));
 
 // For xf-ticket.mjs, so that it asks the same rules and keeps no copy of them.
-export { commands, evidenceTable, fail, findRoot, free, fresh, gitRun, latest, mandated, own, POSTED, read, resolveSlug, say, schedule, start, TICKET_ID, ticketOf, tool, untrusted, ws, XfError };
+export { commands, evidenceTable, fail, findRoot, free, fresh, gitRun, latest, mandated, own, POSTED, read, resolveSlug, say, schedule, start, REMOTE, TICKET_ID, ticketOf, tool, untrusted, update, whole, ws, XfError };
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === SELF) cli(process.argv.slice(2));

@@ -44,6 +44,7 @@ When several tickets must edit one file, let an early ticket make room for each 
 - **Contracts first.** A ticket that fixes an interface or a schema lets everything behind it run in parallel.
 - A **tracer bullet** first, where the path is uncertain: the thinnest slice that runs end to end. It proves the design before the plan widens.
 - Parallel tickets claim disjoint files.
+- Several people (`references/team.md`): propose an `--owner` per ticket. Tickets in a chain, or on the same files, go to one person, so that nobody waits.
 
 A Full-track plan also carries:
 

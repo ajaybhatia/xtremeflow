@@ -50,7 +50,7 @@ Risk is **blast radius**: what breaks, and for whom, if this change is wrong. Ju
 - **high**: a mistake whose harm stays after the code is reverted. Wrong amounts charged or paid, someone given access they should not have, personal data exposed, stored data lost or corrupted, a contract broken for its users, a race, shared infrastructure down. Look for it in authentication and permissions, money, personal or regulated data, migrations, public APIs and schemas, concurrency, infrastructure, dependencies with wide reach. Never Quick. On every track, QA independent of the implementer and a security review.
 - **critical**: the work itself acts on production data or takes a step that cannot be undone, or it changes secrets, keys or compliance-bound logic. Full track, and the human approves every irreversible step.
 
-In doubt about risk, take the higher. In doubt about size, take the lighter: work that outgrows its plan returns to the human at a `scope` gate.
+In doubt about risk, take the higher; about size, the lighter: work that outgrows its plan returns to the human at a `scope` gate.
 
 Some requests enter elsewhere:
 
@@ -156,7 +156,7 @@ xf gate open <kind> --question "<the decision>" --recommend "<your recommendatio
 
 Keep delivering every ticket it does not hold. When nothing else can move, `xf set-status waiting-human` and present the request (`assets/templates/approval-request.md`). Silence is not approval. More in `references/gates.md`.
 
-**Away.** A human who leaves can hand some of their gates to an approver until a time they name. It begins only when they say so in their own words, never from silence or from the request. Then read `references/away.md` before you do anything else: `xf-approver` rules on some kinds of gate, the others wait, and nothing is merged.
+**Away.** A human who leaves can hand some of their gates to an approver until a time they name. It begins only when they say so in their own words, never from silence or from the request. Then first read `references/away.md`: `xf-approver` rules on some kinds of gate, the others wait, and nothing is merged.
 
 ## Rules that always hold
 
@@ -200,6 +200,7 @@ The folder is local and git-ignored. When git tracks it, its approvals came with
 | `references/hosts.md` | What this host can do, and activation |
 | `references/trackers.md` | Tickets and pull requests |
 | `references/gates.md` | Raising or resolving a gate |
+| `references/team.md` | Other people deliver tickets of this plan |
 | `references/away.md` | The human says they are leaving, `xf status` shows an `away:` line, or they are back |
 | `references/craft.md` | Before writing or reviewing code |
 | `references/verification.md` | Tests, QA, E2E, and the evidence each ticket owes |

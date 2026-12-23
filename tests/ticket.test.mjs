@@ -70,6 +70,8 @@ test('a value that could be an option, a path or a branch of other work is refus
     [/the model of T-1 does not fit a label/, (s, t) => { t.model = 'a,priority'; }],
     [/the integration branch in the state is no branch name/, (s) => { s.branch.integration = '--orphan'; }],
     [/names no branch model/, (s) => { s.branch = null; }],
+    [/names no integration branch: xf set --integration <branch>/, (s) => { s.branch.integration = null; }],
+    [/names no base branch: xf set --base <branch>/, (s) => { s.branch = { model: 'trunk' }; }],
   ]) {
     patch(r, (s) => change(s, s.tickets[0]));
     stops(why, 'start', 'T-1');
@@ -217,7 +219,8 @@ test('gh is started by its name, with the arguments as they are', { skip: proces
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nfor arg; do printf '<%s>' "$arg" >> "${bin}/log"; done\nexit 1\n`, { mode: 0o755 });
   const out = spawnSync(NODE, [XF_TICKET, 'sync'], { cwd: r.dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   assert.match(out.stderr, /\nT-1 \(#12\): gh issue view 12: it gave no reason\n/);
-  assert.equal(fs.readFileSync(path.join(bin, 'log'), 'utf8'), '<issue><view><12><-R><acme/shop><--json><assignees,closedByPullRequestsReferences>');
+  assert.equal(fs.readFileSync(path.join(bin, 'log'), 'utf8'), '<issue><view><12><-R><acme/shop><--json><assignees,closedByPullRequestsReferences>'
+    + '<issue><list><-R><acme/shop><--label><needs-reply><--state><all><--limit><1000><--json><number,assignees>');
 });
 
 test('a mandate that is withdrawn while xf-ticket runs stops the next step', () => {

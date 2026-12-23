@@ -7,6 +7,8 @@
 
 Closes <reference>, closes <reference>
 
+<Another part follows:> Part of <reference>
+
 ## How it was verified
 
 | Ticket | Proof |

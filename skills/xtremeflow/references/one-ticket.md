@@ -23,7 +23,7 @@ Anything but a plain yes: `references/gates.md`, Raising a gate. After a yes:
 
 ```text
 git status --porcelain     must print nothing
-git merge-base <base> HEAD     prints <sha>
+git merge-base <base> HEAD     prints <sha>, the full commit id
 <each verify command, directly: the baseline>
 
 xf gate resolve <id> --approved --by <name> --allow <the actions they approved> --note "<their words>"
@@ -71,6 +71,8 @@ xf-run --ticket T-01 --label <check> -- <command>     again, on the merged head
 git branch -d xf/<slug>
 xf set-status done
 ```
+
+A checkout that is not clean would put their edits into the last check. Merge and check in a worktree (`git worktree add <dir> <base>`), with `--cwd <dir>` on the check. The branch stays until they switch. Git refuses the worktree while the checkout is on `<base>`: leave the merge to them.
 
 When their words do not allow the merge, pass `--allow none`. Then, or when they merge or reject: `SKILL.md`, section 6. After a merged squash, `git branch` needs `-D`. A red check after the merge: `references/deliver.md`, Stop the line.
 

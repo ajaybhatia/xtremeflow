@@ -183,3 +183,24 @@ test('check prints what design.md holds as plain text, and reads it through no l
     fs.renameSync(path.join(home, 'kept'), path.join(home, file));
   }
 });
+
+test('next --owner starts only what is that person\'s, and counts what is nobody\'s', () => {
+  const r = launched();
+  accept(r, 'T-1');
+  r.ok('ticket', 'edit', 'T-2', '--owner', 'Sam Lee', '+', 'ticket', 'edit', 'T-3', '--owner', 'Kim',
+    '+', 'ticket', 'add', 'T-4', '--title', 'Docs', '--files', 'docs/**', '+', 'ticket', 'add', 'T-5', '--title', 'Forms', '--files', 'src/ui/forms/**', '--owner', 'sam lee',
+    '+', 'ticket', 'add', 'T-6', '--title', 'Suites', '--files', 'e2e/more/**', '--owner', 'SAM LEE', '+', 'ticket', 'add', 'T-7', '--title', 'Later', '--deps', 'T-6', '--owner', 'Kim');
+  const mine = (owner) => JSON.parse(r.ok('next', '--json', '--owner', owner));
+  assert.deepEqual([mine('SAM lee').start, mine('SAM lee').unowned], [['T-2'], 1]);
+  // The files, dependencies and holds of everybody else still count.
+  assert.deepEqual(mine('Sam Lee').wait, [{ id: 'T-5', why: 'shares files with T-2' }, { id: 'T-6', why: 'shares files with T-3' }]);
+  assert.match(r.ok('next', '--owner', 'kim'), /^start T-3 .*\nwait {2}T-7 .*\n1 more could start and has no owner\n/);
+  r.ok('ticket', 'edit', 'T-3', '--held', 'Kim', '+', 'ticket', 'edit', 'T-4', '--owner', 'Kim');
+  assert.doesNotMatch(r.ok('next', '--owner', 'Sam Lee'), /(start|wait) +T-3|T-4|no owner/);
+  // What others could start takes no writer's place here.
+  patch(r, (s) => { s.mandate.maxWriters = 1; });
+  assert.deepEqual([planned(r).start, mine('Kim').start], [['T-2'], ['T-4']]);
+  assert.match(r.ok('next', '--owner', 'Alex'), /nothing can start now: no ticket has the owner Alex\n/);
+  assert.match(r.no('next', '--owner', ' '), /--owner takes a name/);
+  assert.equal(planned(r).unowned, undefined);
+});

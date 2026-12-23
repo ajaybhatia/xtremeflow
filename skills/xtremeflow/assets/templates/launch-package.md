@@ -13,6 +13,8 @@
 
 First wave, in parallel: <ids>. Critical path: <ids>.
 
+<Several people:> Owners: <name>: <ids>. Claims on: <remote>.
+
 ## Proof
 
 | Ticket | How it will be proven |

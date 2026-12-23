@@ -67,9 +67,11 @@ export function fakeGh(file, args, input) {
   const calls = {
     'api user': () => hub.me,
     'issue view': () => JSON.stringify({
-      title: 'HOSTILE title', assignees: issue.assignees.map((login) => ({ login, name: 'HOSTILE name' })), labels: named(issue.labels),
+      title: 'HOSTILE title', state: issue.state ?? 'OPEN', assignees: issue.assignees.map((login) => ({ login, name: 'HOSTILE name' })), labels: named(issue.labels),
       comments: issue.comments, closedByPullRequestsReferences: issue.prs.map((number) => ({ number, repository: { name: pulls(number).repo, owner: { login: 'acme' } } })),
     }),
+    'issue list': () => JSON.stringify(Object.entries(hub.issues).filter(([, { labels }]) => labels.includes(given('--label')[0]))
+      .map(([number, { assignees }]) => ({ number: Number(number), assignees: assignees.map((login) => ({ login })) }))),
     'issue edit': () => {
       issue.assignees.push(...given('--add-assignee').map(() => hub.me));
       for (const label of given('--add-label')) issue.labels.push(hub.labels.includes(label) ? label : assert.fail(`no label ${label}`));
@@ -90,7 +92,7 @@ export function fakeGh(file, args, input) {
     fs.writeFileSync(hub.withdraws.file, JSON.stringify(state));
   }
   if (matches(hub.writes?.at)) fs.writeFileSync(hub.writes.file, '');
-  const stdout = matches(hub.refuses) || (noun === 'issue' && !issue) ? null : calls[`${noun} ${verb}`]() ?? '';
+  const stdout = matches(hub.refuses) || (noun === 'issue' && verb !== 'list' && !issue) ? null : calls[`${noun} ${verb}`]() ?? '';
   fs.writeFileSync(file, JSON.stringify(hub));
   return stdout === null || matches(hub.cuts) ? { status: 1, stdout: '', stderr: 'HTTP 503\u001b[2J\n' } : { status: 0, stdout: `${stdout}\n`, stderr: '' };
 }
@@ -167,7 +169,7 @@ export function shop({ allow = 'commit,tracker-write', model = 'integration', tr
     }
     return now;
   };
-  const writes = () => hub().calls.filter((line) => /^(issue (edit|comment|close)|label create|pr (?!view))/.test(line));
+  const writes = () => hub().calls.filter((line) => /^(issue (?!view|list)|label (?!list)|pr (?!view))/.test(line));
   const commit = (cwd, name, text) => {
     fs.writeFileSync(path.join(cwd, name), text);
     git(cwd, 'add', '-A');
@@ -190,7 +192,7 @@ export function shop({ allow = 'commit,tracker-write', model = 'integration', tr
     if (merge) git(r.dir, 'merge', '-q', '--no-ff', '-m', 'T-1', BRANCH);
     if (checks) check();
   };
-  return { r, dir, run, does, stops, hub, writes, commit, ticket, branches, check, built };
+  return { r, dir, script, run, does, stops, hub, writes, commit, ticket, branches, check, built };
 }
 
 export const BEFORE = '2000-01-01T00:00:00.000Z';

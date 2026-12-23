@@ -28,7 +28,7 @@ The human signs in, through the CLI's own login or the MCP server's page in the 
 | finish | The done state, or closed by the pull request |
 | pull request | Open, read checks, read review comments |
 
-On GitHub, `xf-ticket start` and `xf-ticket finish` do the start and the evidence comment (`references/deliver.md`). Use the labels and states the project already has, and create none but the ticket's `model:<model>` and `effort:<effort>`, which `start` makes on GitHub. On another tracker they are a line in the ticket's body. Every write needs `tracker-write` in the mandate.
+On GitHub, `xf-ticket start` and `xf-ticket finish` do the start and the evidence comment (`references/deliver.md`). Use the labels and states the project already has, and create none but the ticket's `model:<model>` and `effort:<effort>`, which `start` makes on GitHub, and `needs-reply` when several people deliver (`references/team.md`). On another tracker they are a line in the ticket's body. Every write needs `tracker-write` in the mandate.
 
 ## Working an issue, or the backlog
 
