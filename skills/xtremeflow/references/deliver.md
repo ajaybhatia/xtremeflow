@@ -33,7 +33,7 @@ The Launch gate is approved and the state says `delivering`. From here to the Sh
 For each ticket:
 
 1. Note the commit the ticket starts from as its base. On `integration`, create the ticket's branch and worktree from the integration head. On `trunk`, create them from the head of the base branch. On `single`, create nothing: the ticket works on the work branch, and its base is that branch's head.
-2. `xf ticket set <id> in-progress --branch <branch> --note "base <sha>"`.
+2. `xf ticket set <id> in-progress --branch <branch> --note "base <sha>"`. The tickets of one pass go in one call, with a `+` between the commands.
 3. In the tracker, assign the ticket and move it to its in-progress state.
 4. Fill `assets/templates/task-contract.md` and send it to the role agent for the ticket's type (`references/orchestration.md`).
 
@@ -74,7 +74,7 @@ A reviewer gets a contract with the ticket, the design paragraphs the change mus
 
 A `security` ticket that is a review has no diff and needs no branch. Its Verify records the audit and the scans with `xf-run`. Its report is the review: record the verdict with `xf review`. Each CRITICAL or HIGH finding becomes a fix ticket or a `security` gate. The review ticket stays `in-review` until they are settled; then `xf-security` checks the fixes, and its new verdict is recorded.
 
-Record each verdict as the reviewer gave it, when its report lands:
+Record each verdict as the reviewer gave it, when its report lands. `--by` is the role's name, alone or followed by a comma or a bracket, by which `xf` finds it:
 
 ```text
 xf review <id> approve|changes --by "<reviewer, model>" --note "<blocking findings and improvements, in a line>"
@@ -111,7 +111,7 @@ The default ruling on an improvement that removes code or complexity is to apply
 
 1. **Integrate.** In the integration worktree: `git merge --no-ff <ticket branch>`. Resolve a mechanical conflict yourself (a lockfile, two additions to one list). Anything else goes back to the worker to rebase, as a fix cycle.
 2. **Rerun the ticket's checks on the merged head**, each under the label it already has, plus the integration tests where the repository has them (`--label integration`): `xf-run --ticket <id> --label <check> --cwd <integration worktree> -- <command>`. The evidence then shows the merged commit. Red means stop the line.
-3. `xf ticket set <id> accepted`. `xf` refuses unless, since the ticket's last change, the latest run of every check passed, a review is on record, and no reviewer's latest verdict is `changes`. A `docs` ticket needs the review only.
+3. `xf ticket set <id> accepted + next`. `xf` refuses unless, since the ticket's last change, the latest run of every check passed, a review is on record, and no reviewer's latest verdict is `changes`. A `build` or `ops` ticket of high or critical risk also needs a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security` (`references/gates.md`, Leaving out a high-risk check). A `docs` ticket needs the review only.
 4. **Post the evidence** where the ticket lives. With a tracker entry: a comment on it, its criteria ticked (`references/trackers.md`, The evidence comment). Without one: the evidence appended to `tickets/<id>.md`, from where the pull request body takes its summary. Move the ticket to its done state, unless the pull request will close it.
 5. Remove the worktree (`git worktree remove <dir>`) and delete the merged ticket branch from the integration worktree, where it counts as merged: `git -C <integration worktree> branch -d <branch>`.
 
@@ -129,7 +129,7 @@ Record each judgement call the human may want to audit: `xf decide "<decision>" 
 
 ## Dropping a ticket
 
-A ticket is dropped only when the human says so, at a `scope` or `quality` gate, or when they cancel the work. While they are away it is parked instead.
+A ticket is dropped only when the human says so, at a `scope` or `quality` gate, or when they cancel the work. While they are away it is parked instead. After the launch, `xf` drops a high-risk `build` or `ops` ticket only once they have answered such a gate that names it (`--blocks <id>`), and the Ship gate lists what was dropped at high risk: present that list.
 
 1. `xf ticket set <id> dropped --note "<why, and who decided>"`.
 2. A ticket that depends on a dropped one can never start: `xf next` and `xf check` name it. For each, remove the dependency (`xf ticket edit <other> --deps "<the ids that remain>"`) or drop it too.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 - 2026-12-23
+
+- **`xf` runs several commands in one call**, with a `+` between them: `xf check + next`. The first failure stops the rest and is named. A gate is resolved only by the first command of a chain. An option whose whole value is a plus sign is now written `--note=+`.
+- **`xf` enforces the high-risk checks.** `xf` accepts a `build` or `ops` ticket of high or critical risk only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. Only you can leave one out, at a gate, and the agent may not propose it. A waiver covers only findings on the current code. The plan cannot change while you are asked to approve it. After the launch, only you lower a ticket's risk, at a gate that says so. Dropping a high-risk ticket needs your answer at a gate that names it, and the ship gate lists what was dropped. A ticket added without `--risk` takes the initiative's. `xf` cannot tell whether a new ticket marked normal really is, or who wrote a verdict.
+- **High risk is defined by what a mistake costs**: one whose harm stays after the code is reverted. A feature that writes through the existing store, such as an import, is normal risk.
+- The route for a plan with one ticket is written for these chains, and its commands no longer use shell variables or `&&`, which Claude Code refuses.
+- By script, the one-ticket route takes 18 calls at normal risk instead of 25. No run with a live agent has measured the cost of this version.
+
 ## 1.2.0 - 2026-12-23
 
 - **Small work gets a smaller process.** Size now decides the track, and risk decides the checks. A bug fix within a function or two needs no plan, only a test that fails first and a fresh review. High risk no longer forces the full specification and design: it always brings independent QA and a security review.

@@ -52,7 +52,7 @@ test('in a terminal the human answers a launch and the actions it asks for', { s
     [NAME, 'ajay'],
   ]);
   assert.equal(status, 0, out);
-  assert.match(out, /\ndemo: Demo\nG-01 launch: Approve the plan\?\nRecommendation: approve\nHolds: the whole initiative\nTickets:\n {2}T-1 API \(normal risk\)\nActions asked for: commit, push\nAllowed now: none\. What you allow replaces that list\.\nLimits: 3 writers at a time, 2 fix cycles per ticket\n/);
+  assert.match(out, /\ndemo: Demo\nG-01 launch: Approve the plan\?\nRecommendation: approve\nHolds: the whole initiative\nTickets:\n {2}T-1 API \(build, normal risk\)\nActions asked for: commit, push\nAllowed now: none\. What you allow replaces that list\.\nLimits: 3 writers at a time, 2 fix cycles per ticket\n/);
   assert.match(out, /G-01: approved by ajay \(confirmed in a terminal\)\nmandate: commit, open-pr\n[^]*status: delivering\nmore than the gate asked for: open-pr\n/);
   const { gates: [gate], mandate } = r.state();
   assert.deepEqual([gate.status, gate.by, gate.checked, gate.note], ['approved', 'ajay', 'terminal', 'approve G-01, but keep it small\nallow commit, open-pr']);
@@ -75,7 +75,8 @@ test('Enter answers nothing, at any question, and a rejection takes no actions',
 
 test('in a terminal, approving a ship gate that asks for the merge allows it, and only without a condition', { skip: noTerminal }, async () => {
   const r = launched();
-  for (const id of ['T-1', 'T-2', 'T-3']) r.ok('ticket', 'set', id, 'dropped', '--note', 'x');
+  for (const id of ['T-1', 'T-2', 'T-3']) r.ok('ticket', 'set', id, 'dropped', '--note', 'x\nfine');
+  patch(r, (s) => (s.tickets[1].risk = 'high'));
   const ship = (...more) => r.ok('gate', 'open', 'ship', '--question', 'Merge and close?', ...more);
   ship();
   assert.doesNotMatch((await confirm(r, [[GATE('G-02'), 'approve G-02, well done'], [NAME, 'ajay']])).out, /allows the merge|merge: /);
@@ -86,7 +87,7 @@ test('in a terminal, approving a ship gate that asks for the merge allows it, an
   assert.match(r.no('can', 'merge'), /G-03 was rejected/);
   ship('--allow', 'merge');
   const { out } = await confirm(r, [[GATE('G-04'), 'approve G-04, but do not merge'], [GATE('G-04'), 'approve G-04'], [NAME, 'ajay']]);
-  assert.match(out, /\nApproving it allows the merge\./);
+  assert.match(out, /\nDropped at high risk:\n {2}T-2 UI: x\n {2}\| fine\nApproving it allows the merge\./);
   assert.match(out, /G-04: approved by ajay \(confirmed in a terminal\)\nmerge: covered by this approval/);
   assert.match(r.ok('can', 'merge'), /yes: the ship approval allows merge \(confirmed in a terminal\)/);
   r.ok('gate', 'open', 'launch', '--question', 'Go on?');
@@ -123,13 +124,13 @@ test('a plan that changed while they read it is shown again', { skip: noTerminal
     [GATE('G-02'), 'approve G-02'],
     [ALLOW, 'allow commit'],
     [NAME, () => {
-      r.ok('ticket', 'add', 'T-4', '--title', 'Drop the table', '--risk', 'critical');
+      patch(r, (s) => s.tickets.push({ id: 'T-4', title: 'Drop the table', type: 'ops', risk: 'critical' }));
       return 'ajay';
     }],
     [GATE('G-02'), ''],
   ]);
-  assert.match(out, /Tickets:\n {2}T-1 API \(normal risk\)\n {2}T-2 UI \(normal risk\)\nActions asked for: commit\nAllowed now: commit, push\. /);
-  assert.match(out, /This has changed since it was shown[^]* {2}T-4 Drop the table \(critical risk\)\n/);
+  assert.match(out, /Tickets:\n {2}T-1 API \(build, normal risk\)\n {2}T-2 UI \(build, normal risk\)\nActions asked for: commit\nAllowed now: commit, push\. /);
+  assert.match(out, /This has changed since it was shown[^]* {2}T-4 Drop the table \(ops, critical risk\)\n/);
   assert.equal(r.state().gates[1].status, 'open');
 });
 

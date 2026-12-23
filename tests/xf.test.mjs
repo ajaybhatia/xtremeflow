@@ -167,6 +167,177 @@ test('a ticket is accepted only on passing checks and an approving review, both 
   r.ok('ticket', 'set', 'T-1', 'accepted');
 });
 
+test('a high-risk build or ops ticket is accepted only with a passing verdict from QA, the reviewer and security', () => {
+  const r = launched();
+  const review = (verdict, by, ...more) => r.ok('review', 'T-1', verdict, '--by', by, '--note', 'n', ...more);
+  const refused = (why) => assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), why);
+  r.ok('ticket', 'edit', 'T-1', '--risk', 'high');
+  r.ok('ticket', 'set', 'T-1', 'in-progress');
+  r.ok('ticket', 'set', 'T-1', 'in-review');
+  pass(r, 'T-1');
+  refused(/high risk needs a passing verdict from xf-qa, xf-reviewer, xf-security/);
+  review('approve', 'xf-reviewer, sonnet');
+  review('approve', 'the xf-qa');
+  for (const by of ['xf-qa-helper', 'xf-qa skipped', 'xf-qa/x', 'xf-qa.v2', 'xf-qa; x', 'xf-qa  (x)']) review('approve', by);
+  refused(/verdict from xf-qa, xf-security/);
+  review('approve', 'xtremeflow:xf-security');
+  refused(/verdict from xf-qa[^,]/);
+  review('approve', 'xf-qa (orchestrator, second pass)');
+  review('approve', 'xf-security [1m]');
+  review('changes', 'someone else');
+  refused(/^xf: T-1 cannot be accepted: someone else asked for changes\n$/);
+  review('approve', 'someone else');
+
+  r.ok('ticket', 'set', 'T-1', 'in-progress');
+  r.ok('ticket', 'set', 'T-1', 'in-review');
+  pass(r, 'T-1');
+  review('approve', 'xf-reviewer');
+  review('approve', 'xf-security');
+  refused(/verdict from xf-qa[^,]/);
+  review('changes', 'xf-qa');
+  r.ok('gate', 'open', 'quality', '--question', 'Accept it without QA?', '--blocks', 'T-1');
+  r.ok('gate', 'resolve', 'G-02', '--approved', '--by', 'maintainer', '--note', 'skip QA');
+  refused(/xf-qa asked for changes/);
+  review('waived', 'xf-qa', '--gate', 'G-02');
+  r.ok('ticket', 'set', 'T-1', 'accepted');
+
+  r.ok('ticket', 'reopen', 'T-1', '--note', 'new code');
+  r.ok('ticket', 'set', 'T-1', 'in-review');
+  const again = ['review', 'T-1', 'waived', '--by', 'xf-qa', '--gate', 'G-02', '--note', 'n'];
+  assert.match(r.no(...again), /only the human waives a finding/, 'a finding of an earlier round, and its gate, are spent');
+  review('changes', 'xf-qa');
+  assert.match(r.no(...again), /only the human waives a finding/);
+});
+
+test('the high-risk verdicts are owed by build and ops tickets, and not by one accepted before', () => {
+  for (const [type, risk, owed] of [['build', 'critical', true], ['ops', 'high', true], ['build', 'normal', false], ['e2e', 'high', false], ['security', 'critical', false]]) {
+    const r = launched();
+    r.ok('ticket', 'edit', 'T-1', '--risk', risk, '--type', type);
+    r.ok('ticket', 'set', 'T-1', 'in-progress');
+    r.ok('ticket', 'set', 'T-1', 'in-review');
+    pass(r, 'T-1');
+    approve(r, 'T-1');
+    if (owed) assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), /verdict from xf-qa, xf-security/, type);
+    else r.ok('ticket', 'set', 'T-1', 'accepted');
+    patch(r, (s) => Object.assign(s.tickets[0], { status: 'accepted' }));
+    r.ok('check');
+  }
+});
+
+// An initiative whose T-1 owes the high-risk verdicts, and what opens and answers a gate in it.
+function owing(...more) {
+  const r = repo();
+  r.ok('init', 'demo', '--title', 'Demo', ...more);
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--risk', 'high', '--files', 'a');
+  r.ok('ticket', 'add', 'T-2', '--title', 'UI', '--risk', 'normal', '--files', 'b');
+  const gate = (kind, end, ...options) => {
+    const [id] = r.ok('gate', 'open', kind, '--question', '?', ...options).split('\n');
+    r.ok('gate', 'resolve', id, `--${end}`, '--by', 'maintainer', '--note', 'ok');
+    return id;
+  };
+  return { r, gate, edit: (...change) => ['ticket', 'edit', 'T-1', ...change], drop: ['ticket', 'set', 'T-1', 'dropped', '--note', 'split up'] };
+}
+// The marks that make an answered gate no answer of the human's about this ticket.
+const NOT_THEIRS = [{ proxy: true }, { inherited: ['T-1'] }];
+function marked(r, mark, then) {
+  patch(r, (s) => Object.assign(s.gates.at(-1), mark));
+  then();
+  patch(r, (s) => Object.keys(mark).forEach((name) => delete s.gates.at(-1)[name]));
+}
+
+test('the plan is frozen while the launch gate asks about it', () => {
+  const { r, edit, drop } = owing();
+  r.ok('ticket', 'add', 'T-3', '--title', 'Old', '--files', 'c');
+  r.ok('ticket', 'set', 'T-3', 'dropped', '--note', 'x');
+  r.ok('gate', 'open', 'launch', '--question', 'Go?');
+  const { tickets } = r.state();
+  const changes = [edit('--risk', 'normal'), edit('--type', 'docs'), edit('--title', 'x'), edit('--deps', 'T-2'), edit('--files', ''), edit('--risk', 'critical', '--ref', '#1'), ['ticket', 'add', 'T-4', '--title', 'x'], drop, ['ticket', 'set', 'T-3', 'todo']];
+  for (const change of changes) assert.match(r.no(...change), /G-01 asks the human about this plan/, change.join(' '));
+  assert.deepEqual(r.state().tickets, tickets);
+  r.ok(...edit('--ref', '#12', '--branch', 'b'));
+  r.ok('gate', 'resolve', 'G-01', '--rejected', '--by', 'maintainer', '--note', 'no');
+  r.ok(...edit('--risk', 'normal'));
+});
+
+test('after the launch, only a scope gate marked for it lowers a risk or ends the high-risk verdicts', () => {
+  const { r, gate, edit } = owing();
+  r.ok(...edit('--type', 'docs', '--risk', 'normal'));
+  r.ok(...edit('--type', 'build', '--risk', 'high'));
+  const refused = (why) => {
+    const before = r.state().tickets;
+    for (const change of [['--risk', 'normal'], ['--type', 'docs'], ['--type', 'e2e', '--risk', 'critical']])
+      assert.match(r.no(...edit(...change)), /xf gate open scope --lowers-risk --blocks T-1/, `${why}: ${change}`);
+    assert.deepEqual(r.state().tickets, before);
+  };
+  gate('scope', 'approved', '--lowers-risk', '--blocks', 'T-1');
+  gate('launch', 'approved');
+  refused('a gate from before the launch');
+  r.ok(...edit('--type', 'ops', '--title', 'API v2'));
+  r.ok(...edit('--type', 'build'));
+  r.ok('ticket', 'edit', 'T-2', '--type', 'docs');
+  r.ok('ticket', 'edit', 'T-2', '--risk', 'high');
+  assert.match(r.no('ticket', 'edit', 'T-2', '--risk', 'normal'), /--blocks T-2/, 'of any ticket');
+  r.ok(...edit('--risk', 'critical'));
+  assert.match(r.no(...edit('--risk', 'high')), /--lowers-risk/, 'critical to high too');
+  gate('scope', 'approved', '--blocks', 'T-1');
+  gate('scope', 'approved', '--lowers-risk', '--blocks', 'T-2');
+  gate('scope', 'rejected', '--lowers-risk', '--blocks', 'T-1');
+  refused('gates that are not marked, about another ticket, or rejected');
+  gate('scope', 'approved', '--lowers-risk', '--blocks', 'T-1');
+  for (const mark of NOT_THEIRS) marked(r, mark, () => refused(JSON.stringify(mark)));
+  r.ok(...edit('--risk', 'normal'));
+  assert.equal(r.state().tickets[0].risk, 'normal');
+  r.ok('set', '--risk', 'high');
+  r.ok('ticket', 'add', 'T-3', '--title', 'Guide', '--type', 'docs');
+  assert.deepEqual([r.state().tickets[2].type, r.state().tickets[2].risk], ['docs', 'high'], 'a new ticket is not a changed one');
+});
+
+test('a gate that lowers a risk names its tickets and says what approving it does', () => {
+  const { r, gate } = owing();
+  gate('launch', 'approved');
+  const open = (kind, ...more) => ['gate', 'open', kind, '--question', 'Smaller now?', '--lowers-risk', ...more];
+  for (const refused of [open('scope'), open('scope', '--blocks', 'all'), open('quality', '--blocks', 'T-1'), open('launch')])
+    assert.match(r.no(...refused), /--lowers-risk goes with a scope gate that names its tickets/);
+  const said = /Smaller now\? Approving this lets the agent lower the risk of T-1, or change its type, so that xf no longer asks for the QA, review and security verdicts/;
+  assert.match(r.ok(...open('scope', '--blocks', 'T-1')), said);
+  assert.match(r.state().gates.at(-1).question, said);
+});
+
+test('after the launch, a ticket that owes the high-risk verdicts is dropped only by an answer about it', () => {
+  for (const [kind, end] of [['scope', 'approved'], ['scope', 'rejected'], ['quality', 'approved'], ['quality', 'rejected']]) {
+    const { r, gate, drop } = owing();
+    gate('scope', 'approved', '--blocks', 'T-1');
+    gate('launch', 'approved');
+    const refused = () => assert.match(r.no(...drop), /T-1 owes the high-risk verdicts.*xf gate open scope --blocks T-1/);
+    refused();
+    gate(kind, end, '--blocks', 'T-2');
+    gate(kind, end, '--blocks', 'all');
+    gate('design', end, '--blocks', 'T-1');
+    refused();
+    const [id] = r.ok('gate', 'open', kind, '--question', '?', '--blocks', 'T-1').split('\n');
+    refused();
+    r.ok('gate', 'resolve', id, `--${end}`, '--by', 'maintainer', '--note', 'ok');
+    for (const mark of NOT_THEIRS) marked(r, mark, refused);
+    r.ok(...drop);
+    r.ok('ticket', 'set', 'T-2', 'dropped', '--note', 'normal risk is free');
+    r.ok('ticket', 'edit', 'T-1', '--note', 'a later note');
+    assert.match(r.ok('gate', 'open', 'ship', '--question', '?'), /^G-07\n[^]*Dropped at high risk:\n {2}T-1 API: split up; a later note\n/);
+  }
+  const { r, gate, drop } = owing();
+  r.ok(...drop);
+  r.ok('ticket', 'set', 'T-1', 'todo');
+  gate('launch', 'approved');
+  r.ok('set-status', 'cancelled', '--next', 'not needed');
+});
+
+test('a ticket added without a risk takes the one of the initiative', () => {
+  const r = repo();
+  r.ok('init', 'demo', '--title', 'Demo', '--risk', 'high');
+  r.ok('ticket', 'add', 'T-1', '--title', 'a');
+  r.ok('ticket', 'add', 'T-2', '--title', 'b', '--risk', 'normal');
+  assert.deepEqual(r.state().tickets.map((t) => t.risk), ['high', 'normal']);
+});
+
 test('a docs ticket may be accepted on its review alone', () => {
   const r = launched();
   r.ok('ticket', 'add', 'D-1', '--title', 'Guide', '--type', 'docs', '--files', 'docs/**');

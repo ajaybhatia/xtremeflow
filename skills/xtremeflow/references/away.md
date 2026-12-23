@@ -85,7 +85,7 @@ The mandate from a launch approved by proxy ends when the away was due to end: `
 
 ## Parking held work
 
-1. `xf ticket set <id> blocked --note "gate <gate id>: <what the human must decide>"`, for each ticket the gate holds. That frees its writer slot and its files. After a rejected `quality` gate, park the ticket when its fix cycles are spent; with cycles left, its worker goes on without what was refused.
+1. `xf ticket set <id> blocked --note "gate <gate id>: <what the human must decide>"`, for each ticket the gate holds. That frees its writer slot and its files. A ticket in review whose finding the gate asks about stays `in-review`: parking it starts a new round, and the answer would no longer cover the finding. It takes no writer slot, but it keeps its files. After a rejected `quality` gate, park the ticket when its fix cycles are spent; with cycles left, its worker goes on without what was refused.
 2. Go on with everything the gate does not hold. A long absence is no reason to widen a ticket or to begin work outside the plan.
 3. When nothing else can move: `xf set-status waiting-human`. With `tracker-write`, put the request where they will see it (`references/gates.md`, Approvals through the tracker). End the turn.
 
