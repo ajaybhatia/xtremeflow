@@ -47,8 +47,8 @@ Size sets the track, risk sets the checks. Tell the human both in one line.
 
 Risk is **blast radius**: what breaks, and for whom, if this change is wrong. Judge what the change does, not the subject it touches: showing a price is normal, fixing how a charge is calculated is high. A feature that writes data through the existing store, with nothing irreversible, is normal: importing a file into the stock.
 
-- **high**: a mistake that reverting the code does not undo, or that reaches people beyond the team. Wrong amounts charged or paid, someone let in or personal data exposed, stored production data lost or corrupted with no way back, a contract broken for its users, a race, shared infrastructure. Look for it in authentication, money, regulated data, migrations, public APIs, concurrency, dependencies with wide reach. Never Quick. On every track, QA independent of the implementer and a security review.
-- **critical**: production data, irreversible operations, secrets and keys, compliance-bound logic. Full track, and the human approves every irreversible step.
+- **high**: a mistake whose harm stays after the code is reverted. Wrong amounts charged or paid, someone given access they should not have, personal data exposed, stored data lost or corrupted, a contract broken for its users, a race, shared infrastructure down. Look for it in authentication and permissions, money, personal or regulated data, migrations, public APIs and schemas, concurrency, infrastructure, dependencies with wide reach. Never Quick. On every track, QA independent of the implementer and a security review.
+- **critical**: the work itself acts on production data or takes a step that cannot be undone, or it changes secrets, keys or compliance-bound logic. Full track, and the human approves every irreversible step.
 
 In doubt about risk, take the higher. In doubt about size, take the lighter: work that outgrows its plan returns to the human at a `scope` gate.
 
@@ -162,7 +162,7 @@ Keep delivering every ticket it does not hold. When nothing else can move, `xf s
 
 - **Evidence.** Report what ran and what it returned. State failures and unverified items as plainly as successes.
 - **Independence.** The author of a change neither reviews nor accepts it. Reviewers start from a fresh context.
-- **The checks are not yours to trade.** On Standard and Full, never leave out, or propose to leave out, a separate implementer or a check that the risk brings, to save time or cost. `xf` refuses to accept a high-risk ticket without its verdicts. When a limit does not allow them, say so and stop at `blocked`.
+- **The checks are not yours to trade.** On Standard and Full, never leave out, or propose to leave out, a separate implementer or a check that the risk brings, to save time or cost. `xf` refuses to accept a high-risk ticket without its verdicts. When a budget or a turn limit does not allow them, say so and stop at `blocked`. A host without subagents uses the fallback in `references/orchestration.md`.
 - **One writer per file set.** Two workers never edit the same files at once.
 - **The state leads.** Work happens only in the steps `xf` allows. When it refuses one, fix the cause, raise a gate or stop: the work never goes on outside the state.
 - **Scope.** A ticket's acceptance criteria are its scope. A problem outside them becomes a new ticket, not extra diff.
