@@ -77,7 +77,7 @@ Read the code before asking anything it could answer, batch your questions, and 
 | Design | `design.md`, `adr/` | Every heading of the template is filled or marked not applicable, every requirement has a row in the test strategy, one alternative is recorded with why it lost, and every risk has a mitigation | `references/spec.md` |
 | Plan | `tickets/`, the DAG in state | As `references/planning.md` ends: every ticket ready, `xf check` passes | `references/planning.md` |
 
-On the Standard track these four collapse into a short plan: `launch.md` from `assets/templates/launch-package.md`, with the problem and the approach under its Goal heading, and one `tickets/<id>.md` per ticket from `assets/templates/ticket.md`. Done when every ticket has acceptance criteria a test can check and the command that proves each, and `xf check` passes. With one ticket, follow `references/one-ticket.md` from here to the close.
+On the Standard track these four collapse into a short plan: `launch.md` from `assets/templates/launch-package.md`, with the problem and the approach under its Goal heading, and one `tickets/<id>.md` per ticket from `assets/templates/ticket.md`. Done when every ticket has acceptance criteria a test can check and the command that proves each, and `xf check` passes. On high risk each ticket also carries its rollback and, for an entry point or a privilege, its abuse cases. With one ticket, follow `references/one-ticket.md` from here to the close.
 
 Register each ticket: `xf ticket add <id> --title "..." --type build|qa|e2e|security|ops|docs --deps <ids> --files "<globs>"`.
 
@@ -127,7 +127,7 @@ xf gate open ship --question "Merge and close?" --recommend "..." --allow merge
 xf gate resolve <id> --approved --by <name> --allow merge|none --note "<their words>"
 ```
 
-`--allow` asks for the merge and records whether they allowed it. `none` overrules a mandate that lists `merge`. Leave it out of both when the merge is the human's own or in the mandate. A rejection takes `--rejected` instead. Opening the gate ends your turn, as at launch.
+`--allow` asks for the merge and records whether they allowed it. From then on that answer decides about the merge, over a mandate that lists it. Leave it out of both when the merge is the human's own or in the mandate. A rejection takes `--rejected` instead. Opening the gate ends your turn, as at launch.
 
 **Rejected**: turn what they asked for into work (`xf ticket reopen` or `xf ticket add`), deliver it through the loop, and open a new Ship gate. An approval stands until a ticket goes back to work.
 

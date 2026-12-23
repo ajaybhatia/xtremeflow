@@ -34,7 +34,7 @@ Steps 1 to 3 change nothing in the repository and need no state. Now triage (`SK
   xf-run --ticket T-01 --label repro -- <command>     fails, before the fix
   ```
 
-- **Full**, when the root cause is a design problem: say so, and shape it as a Full-track initiative.
+- **Full**, when the root cause is a design problem or the risk is critical: say so, and shape it as a Full-track initiative.
 
 ## 5. Fix, inside the loop
 
