@@ -22,7 +22,11 @@ It has been run on Claude Code, Antigravity and OpenCode. Codex support is writt
    > Activate XtremeFlow in this repository.
 
    From then on it uses XtremeFlow for software work without being asked.
-4. **Ask for work as you always do**, for example:
+4. **Give it your first prompt.** For a new project, start from the plan:
+
+   > I want to build a booking app for a small hair salon. Customers book online, and staff see the day's appointments. Start with the plan: ask me what you need to know, write down the requirements and the design, and break the work into tickets. Build nothing until I approve.
+
+   In a project that already has code, just ask for what you want:
 
    > Add a CSV export to the orders page.
 
@@ -126,6 +130,39 @@ If you installed only the Claude Code plugin, Claude Code needs none of this: th
 ## Using it
 
 There are no commands to learn: say what you want, and the agent picks the size of the process.
+
+### Start a new project from a plan
+
+Make a folder, run `git init` in it, install and activate XtremeFlow as above, and commit that. Then send a first prompt like this one. Replace what is in brackets, and leave out what you don't know yet: the agent asks.
+
+```text
+I want to build [what it is] for [who uses it].
+
+It must be able to:
+- [the most important thing]
+- [the next one]
+
+Not now: [what can wait].
+Technology: [what you want to use, or "recommend something and say why"].
+We are done when: [how you will know that it works].
+
+Start with the plan. Ask me what you need to know, with your recommendation for
+each question. Then write the requirements and the design, break the work into
+tickets, and show me the plan. Build nothing until I approve it.
+```
+
+What happens next:
+
+1. It asks its questions. Answer them, or say "Go with your recommendations."
+2. It shows you the plan: the tickets, their order, how each is proven, the risks, and what it wants to do without asking. Change what you don't like: "Do the login later, and start with the calendar."
+3. You approve: "Approved. You may commit." From here it builds, tests and reviews ticket by ticket.
+4. It shows you the result and asks before it merges.
+
+Already have a plan or a specification? "Read docs/plan.md, tell me what is missing or unclear, then break it into tickets and show me the plan."
+
+A large project is delivered in parts. When one is finished: "Plan the next part."
+
+### Other prompts
 
 | You want to | Say, for example |
 |---|---|
