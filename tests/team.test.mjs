@@ -82,7 +82,11 @@ test('a reported verdict and one made here replace each other in one direction o
   r.ok(...theirs(r, 'changes', 'xf-qa', '--note', 'half done'));
   assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), /xf-qa, reported by sam lee, #34 asked for changes/);
   assert.match(r.no('review', 'T-1', 'cleared', '--by', 'xf-qa', '--run', 'unit'), /no open finding of xf-qa that a run can clear/);
-  r.ok(...theirs(r, 'approve', 'xf-qa'), '+', 'ticket', 'set', 'T-1', 'accepted');
+  r.ok(...theirs(r, 'approve', 'xf-qa'), '+', 'ticket', 'edit', 'T-1', '--held', 'Sam Lee, kim', '+', 'ticket', 'set', 'T-1', 'accepted');
+  // Who held it stays a colleague after that, also without a report.
+  assert.equal(r.state().tickets[0].held, null);
+  r.ok('gate', 'open', 'design', '--question', 'Which?');
+  assert.match(r.no('gate', 'resolve', 'G-02', '--approved', '--by', 'kim', '--note', 'Yes', '--link', 'https://github.com/acme/shop/issues/7#issuecomment-1'), /kim is, or was, .* no answer of the human/);
 });
 
 test('a reported verdict names who and where, in plain text, and nothing beside', () => {
