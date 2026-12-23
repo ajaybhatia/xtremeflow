@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 - 2026-12-24
 
 - **A ticket can have its own lead.** In a plan with several tickets, a new role agent, `xf-lead`, takes one ticket through the build, the checks and the reviews in a context of its own and returns a short report. The orchestrator still reads the diff, accepts and merges, and gates still go to you. It is used where one subagent can start another: Claude Code, and by their documentation Antigravity and OpenCode. If you use role agents that the activation wrote, run it again with `--host` to get the new one.
 - **`xf-ticket start` and `finish` take a ticket through its first and last steps in one command**: branch, worktree, state, and on GitHub the assignee, the `model:` and `effort:` labels and the evidence comment. `xf-ticket sync` marks tickets that somebody else holds on GitHub. Known limit: `finish` compares files, so it cannot tell that a conflict was settled wrongly. A ticket started under 1.3.0 whose note names a short base needs it again, in full, before `finish`: `xf ticket edit <id> --note "base <full commit id>"`.
