@@ -1,6 +1,8 @@
 # Deliver: the autonomous loop
 
-The Launch gate is approved and the state says `delivering`. From here to the Ship gate you work without asking. Every outward action is checked against the mandate first: `xf can <action>`. A no is answered by an `outward` gate, whose approval covers that one action (`references/gates.md`, The mandate). While the human is away, `references/away.md` says who answers a gate.
+A Standard plan with one ticket runs by `references/one-ticket.md`, which sends you here where it needs to.
+
+The Launch gate is approved and the state says `delivering`. From here to the Ship gate you work without asking. Every outward action is checked against the mandate first: `xf can <action>`. A no is answered by an `outward` gate, whose approval covers that one action (`references/gates.md`, The mandate); for the merge of the initiative, by the Ship gate. While the human is away, `references/away.md` says who answers a gate.
 
 ## Before the first pass
 
@@ -65,7 +67,7 @@ When a worker reports:
 | `build` | `xf-reviewer`. High risk: first `xf-qa`, which derives its own tests from the criteria, then `xf-reviewer` and `xf-security` on the result |
 | `qa`, `e2e` | `xf-reviewer` on the tests: does each one prove its criterion, and would it fail if the feature broke? |
 | `security` | A hardening change: `xf-security` and `xf-reviewer`. A review ticket: see below |
-| `ops` | `xf-reviewer`, with a dry run or a plan output recorded as evidence |
+| `ops` | `xf-reviewer`, with a dry run or a plan output recorded as evidence. High risk: first `xf-qa`, which proves the change and its rollback from the criteria, then `xf-reviewer` and `xf-security` on the result |
 | `docs` | You, reading it against the change it describes |
 
 A reviewer gets a contract with the ticket, the design paragraphs the change must follow, the base and head commits, the recorded evidence table and the skill directory. It gets none of the author's report or reasoning: it must judge the diff the way the next maintainer will meet it. The read-only reviewers of one ticket run in parallel. Tests that QA adds are committed on the ticket's branch and recorded with `xf-run` like any other check, before the read-only reviewers start.

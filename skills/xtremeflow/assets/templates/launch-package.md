@@ -39,7 +39,7 @@ System verification: <the ticket, and what it runs>.
 - [ ] `push`: push those branches
 - [ ] `open-pr`: open and update the pull request
 - [ ] `tracker-write`: create, update and close the tickets, and post evidence on them
-- [ ] `merge`: perform the merge the Ship gate approves (on `trunk`: each ticket's pull request, once CI is green and its required reviews approve)
+- [ ] `merge` (`trunk` only; otherwise the Ship gate asks for the merge): merge each ticket's pull request, once CI is green and its required reviews approve
 - [ ] `companion-agents`: run <which CLI> as <which role>
 
 Limits: <n> parallel writers, <n> fix cycles per ticket.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 - 2026-12-23
+
+- **Small work gets a smaller process.** Size now decides the track, and risk decides the checks. A bug fix within a function or two needs no plan, only a test that fails first and a fresh review. High risk no longer forces the full specification and design: it always brings independent QA and a security review.
+- **A plan with one ticket has a short route of its own**, `references/one-ticket.md`: no launch document and no completion file, and the commands of each step in one call. Both gates, the evidence and the independent review stay.
+- **You are asked about the merge once.** `xf gate open ship --allow merge` asks for it, and your answer at the ship gate covers that one merge. A no there also overrules a launch that allowed it, and when two answers overlap, you are asked again. The launch mandate needs `merge` only when every ticket has its own pull request.
+- The saving is expected from recorded runs, where a small fix spent most of its calls on process. It has not been measured yet.
+
 ## 1.1.1 - 2026-12-23
 
 - **An approval that an approver only quotes no longer counts as its ruling.** In 1.1.0 `xf` could take it for one on Claude Code, when a background approver's message had one line of its own above the quote.

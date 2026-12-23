@@ -7,7 +7,7 @@ You hold the plan and the judgement. A worker holds one contract and returns one
 | Role | Agent | Tickets | Writes | Tier and effort |
 |---|---|---|---|---|
 | Implementer | `xf-implementer` | `build`, `ops`, `docs`, security fixes | Code and tests | workhorse, medium |
-| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` tickets before their review | Tests only | workhorse, medium |
+| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` and `ops` tickets before their review | Tests only | workhorse, medium |
 | E2E engineer | `xf-e2e` | `e2e` | Tests only | workhorse, medium |
 | Reviewer | `xf-reviewer` | The reviews that `references/deliver.md` (Review) assigns it | Nothing | strong, high |
 | Security reviewer | `xf-security` | `security` reviews, and the reviews that table assigns it | Nothing | strong, xhigh |
@@ -28,7 +28,7 @@ Use the first of these that the host offers. `references/hosts.md` has the speci
 
 A worker starts with nothing but its contract. Fill `assets/templates/task-contract.md` completely:
 
-- **Ticket**: id, title, tracker reference, and the acceptance criteria in full. A link is not enough.
+- **Ticket**: id, title, tracker reference, and the acceptance criteria in full. A link is not enough; the path of `tickets/<id>.md` is, when the worker shares this checkout.
 - **Context**: the paragraphs of the PRD and design that bear on this ticket, the decisions already made, and the code to read first. Enough to build without re-deriving the design, and nothing more.
 - **Workspace**: the worktree path, the branch, the base commit and the commit to start from. Some hosts start a worktree from the default branch on a branch of their own naming, so the contract tells the worker how to get onto the ticket branch. For a fix cycle, dispatch into the ticket's existing worktree where the host allows it.
 - **Files**: what the worker may change. Everything else is read-only.
@@ -55,7 +55,7 @@ Remove each worktree when its ticket is integrated: `git worktree remove <dir>`.
 
 - Start every ticket that `xf next` lists. It has already applied the dependencies, the open gates, the file claims and the writer limit.
 - A file claim is only as true as the plan's `--files`. When two tickets turn out to need the same file, correct the claim with `xf ticket edit <id> --files "..."` and let the second one wait.
-- `xf-reviewer` and `xf-security` write nothing, so they run in parallel freely. `xf-qa` writes tests into the ticket's branch: on a high-risk `build` ticket it runs first, its tests are recorded with `xf-run`, and the read-only reviewers then get a diff that no longer moves.
+- `xf-reviewer` and `xf-security` write nothing, so they run in parallel freely. `xf-qa` writes tests into the ticket's branch: on a high-risk `build` or `ops` ticket it runs first, its tests are recorded with `xf-run`, and the read-only reviewers then get a diff that no longer moves.
 - Dispatch one pass as one batch. Verify each report when it lands instead of waiting for the slowest worker.
 
 ## Token discipline

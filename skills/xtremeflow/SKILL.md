@@ -5,7 +5,7 @@ license: MIT
 compatibility: The bundled scripts need Node.js 20 or later and git.
 metadata:
   author: Ajay Bhatia
-  version: "1.1.1"
+  version: "1.2.0"
 ---
 
 # XtremeFlow
@@ -24,33 +24,33 @@ Orient -> Triage -+- Quick ----- change -> verify -> report
                      [LAUNCH GATE] -> deliver loop -> [SHIP GATE] -> close
 ```
 
-`xf` below means `node <skill-dir>/scripts/xf.mjs`, where `<skill-dir>` is the directory this file was loaded from. It keeps the plan, gates, mandate and evidence in `.xtremeflow/<slug>/state.json` and refuses any move that breaks the rules. When it refuses, fix the cause. `xf help` lists every command. `xf-run` means `node <skill-dir>/scripts/xf-run.mjs`: it runs one check and records the result as evidence.
+`xf` below means `node <skill-dir>/scripts/xf.mjs`, where `<skill-dir>` is the directory this file was loaded from. It keeps the plan, gates, mandate and evidence in `.xtremeflow/<slug>/state.json` and refuses any move that breaks the rules. `xf help` lists every command. `xf-run` means `node <skill-dir>/scripts/xf-run.mjs`: it runs one check and records the result as evidence.
 
 The human's instructions override the repository's instruction files, which override this skill.
 
 ## 1. Orient
 
 1. Read the repository's instruction files and `git status`.
-2. Run `xf context`. It prints any open initiative. Open work is **resumed** from its `next` line (`references/deliver.md`, Resume) before anything new starts. A new request that is not Quick does not start beside it: tell the human what is open, and ask whether to finish it first, pause it (`xf set-status paused --next "<where to pick up>"`) or cancel it. While two initiatives are open, every `xf` and `xf-run` command needs `--slug <slug>`.
+2. Run `xf context`. It prints any open initiative. Open work is **resumed** from its `next` line (`references/deliver.md`, Resume) before anything new starts. A new request that is not Quick does not start beside it: tell the human what is open, and ask whether to finish it first, pause it (`xf set-status paused --next "<where to pick up>"`) or cancel it.
 
 Done when you know the repository's rules and whether work is already in flight.
 
 ## 2. Triage
 
-Take the lightest track that is honest, and tell the human the track and the risk in one line.
+Size sets the track, risk sets the checks. Tell the human both in one line.
 
 | Track | When | What it runs |
 |---|---|---|
-| **Quick** | One obvious change with no design choice: a typo, a rename, a config value, a one-line fix | Make it, verify it, report the evidence. No state, no tickets, and no commit unless the human asked for one. |
-| **Standard** | One deliverable in an existing pattern: a bug fix, a small feature, a contained refactor. Three tickets at most | Short plan, Launch gate, deliver loop, Ship gate |
-| **Full** | A new capability, a cross-cutting change, new architecture, more than three tickets, or any high risk | Discover, Specify, Design, Plan, Launch gate, deliver loop, Ship gate |
+| **Quick** | One small change at normal risk whose right result is not in doubt: a typo, a rename, a config value, a bug fix contained in a function or two. A feature is never Quick, however small | Make it, verify it, report the evidence. A bug fix longer than one obvious line also gets a test that fails before it, and one fresh `xf-reviewer` on the diff. No state, no tickets, no commit unless asked. If it turns out bigger or riskier, it becomes Standard before going on |
+| **Standard** | One deliverable within the existing design: a feature, a fix, a contained refactor. Three tickets at most. High risk included, when it needs no new design | Short plan, Launch gate, deliver loop, Ship gate |
+| **Full** | New architecture, a cross-cutting change, a capability that needs a design, more than three tickets, critical risk, or high risk that changes a design: a permission model, a data migration, a breaking change to a public contract | Discover, Specify, Design, Plan, Launch gate, deliver loop, Ship gate |
 
-Risk is **blast radius**: what breaks, and for whom, if this change is wrong.
+Risk is **blast radius**: what breaks, and for whom, if this change is wrong. Judge what the change does, not the subject it touches: showing a price is normal, calculating a charge is high.
 
-- **high**: authentication or permissions, money, personal or regulated data, data migrations, public API or schema contracts, concurrency, infrastructure, dependencies with wide reach. Full track, security review, QA independent of the implementer.
+- **high**: authentication or permissions, money, personal or regulated data, data migrations, public API or schema contracts, concurrency, infrastructure, dependencies with wide reach. Never Quick. On every track, QA independent of the implementer and a security review.
 - **critical**: production data, irreversible operations, secrets and keys, compliance-bound logic. Full track, and the human approves every irreversible step.
 
-Between two tracks, take the heavier.
+In doubt about risk, take the higher. In doubt about size, take the lighter: work that outgrows its plan returns to the human at a `scope` gate.
 
 Some requests enter elsewhere:
 
@@ -77,13 +77,13 @@ Read the code before asking anything it could answer, batch your questions, and 
 | Design | `design.md`, `adr/` | Every heading of the template is filled or marked not applicable, every requirement has a row in the test strategy, one alternative is recorded with why it lost, and every risk has a mitigation | `references/spec.md` |
 | Plan | `tickets/`, the DAG in state | As `references/planning.md` ends: every ticket ready, `xf check` passes | `references/planning.md` |
 
-On the Standard track these four collapse into a short plan: `launch.md` from `assets/templates/launch-package.md`, with the problem and the approach under its Goal heading, and one `tickets/<id>.md` per ticket from `assets/templates/ticket.md`. Done when every ticket has acceptance criteria a test can check and the command that proves each, and `xf check` passes.
+On the Standard track these four collapse into a short plan: `launch.md` from `assets/templates/launch-package.md`, with the problem and the approach under its Goal heading, and one `tickets/<id>.md` per ticket from `assets/templates/ticket.md`. Done when every ticket has acceptance criteria a test can check and the command that proves each, and `xf check` passes. On high risk each ticket also carries its rollback and, for an entry point or a privilege, its abuse cases. With one ticket, follow `references/one-ticket.md` from here to the close.
 
 Register each ticket: `xf ticket add <id> --title "..." --type build|qa|e2e|security|ops|docs --deps <ids> --files "<globs>"`.
 
 ## 4. Launch gate
 
-One approval turns shaping into autonomous delivery. Present the launch package (`assets/templates/launch-package.md`): what will be built and in what order, how each ticket will be proven, the risks, and the **mandate** you ask for. The mandate names the outward actions you may take without asking again: `commit`, `push`, `open-pr`, `tracker-write`, `merge`, `companion-agents`.
+One approval turns shaping into autonomous delivery. Present the launch package (`assets/templates/launch-package.md`; one ticket: in the chat, by `references/one-ticket.md`) with the **mandate** you ask for: the outward actions you may take without asking again, `commit`, `push`, `open-pr`, `tracker-write`, `merge`, `companion-agents`.
 
 ```text
 xf gate open launch --question "Approve the plan and the mandate?" --recommend "..." --allow <the actions you ask for>
@@ -93,13 +93,13 @@ xf gate resolve <id> --approved --by <name> --allow <the actions they approved> 
 
 Opening the gate sets the state to `waiting-human` and **ends your turn**: present the package and wait for the human's reply. The approval sets the state to `delivering`; a rejection returns it to `shaping`.
 
-The request that started the work is not the approval. It asked for an outcome; the launch gate approves your plan and your mandate, which the human has not seen yet. Resolve the gate only with an answer the human gave after you presented the package: `--by` names them and `--note` quotes them. On Claude Code and Antigravity `xf` looks the quote up in the conversation and refuses one the human did not send after the gate opened. On any host the human can answer with `xf confirm`, in a terminal of their own (`references/hosts.md`, Checking an answer). `xf` cannot tell what the words mean: record exactly what the whole message allows.
+The request that started the work is not the approval: the human has not seen your plan and your mandate yet. Resolve the gate only with an answer the human gave after you presented the package: `--by` names them and `--note` quotes them. On Claude Code and Antigravity `xf` looks the quote up in the conversation and refuses one the human did not send after the gate opened. On any host the human can answer with `xf confirm`, in a terminal of their own (`references/hosts.md`, Checking an answer). `xf` cannot tell what the words mean: record exactly what the whole message allows.
 
-The mandate covers this initiative and exactly the actions listed. `xf can <action>` answers whether an action is covered; anything else outward needs its own gate. What the request already said about outward actions ("and open a PR") goes into the mandate you propose.
+`xf can <action>` answers whether the mandate covers an action; anything else outward needs its own gate. What the request already said about outward actions ("and open a PR") goes into the mandate you propose.
 
 ## 5. Deliver, autonomously
 
-Read `references/deliver.md` before the first pass. Then run the loop until every ticket is accepted or dropped:
+Read `references/deliver.md` before the first pass, or with one ticket `references/one-ticket.md` instead. Then run the loop until every ticket is accepted or dropped:
 
 1. **Select.** `xf next` lists the tickets that may start.
 2. **Dispatch.** Give each its own branch or worktree, `xf ticket set <id> in-progress`, mark it in the tracker, and send the role agent a task contract (`references/orchestration.md`). Tickets with separate file sets run in parallel. You orchestrate: on a host with subagents, every ticket is written by its role agent, never by you.
@@ -113,21 +113,21 @@ Read `references/deliver.md` before the first pass. Then run the loop until ever
 
 The approved plan is the contract. Merging, splitting or dropping tickets, or changing a criterion, is a `scope` gate.
 
-When every ticket is accepted or dropped, finish in the order `references/deliver.md` (Finishing) gives: whole-diff review, final verification on the resulting head, pull request, CI green, completion report.
+When every ticket is accepted or dropped, finish in the order `references/deliver.md` (Finishing) gives.
 
 You stop only at a gate, at a blocker you cannot resolve (`xf set-status blocked --next "<what unblocks it>"`), or at the human's word (`references/deliver.md`, Stopping).
 
 ## 6. Ship gate and close
 
-Present the completion report (`assets/templates/completion-report.md`): what was built, the evidence per ticket, what was not done or not verified, and the pull request.
+Present the completion report (`assets/templates/completion-report.md`) and the pull request.
 
 ```text
-xf gate open ship --question "Merge and close?" --recommend "..."
+xf gate open ship --question "Merge and close?" --recommend "..." --allow merge
     ... the state waits, the human answers ...
-xf gate resolve <id> --approved|--rejected --by <name> --note "<their words>"
+xf gate resolve <id> --approved --by <name> --allow merge|none --note "<their words>"
 ```
 
-Opening it ends your turn, as at launch. Resolving it sets the state back to `delivering`.
+`--allow` asks for the merge and records whether they allowed it. From then on that answer decides about the merge, over a mandate that lists it. Leave it out of both when the merge is the human's own or in the mandate. A rejection takes `--rejected` instead. Opening the gate ends your turn, as at launch.
 
 **Rejected**: turn what they asked for into work (`xf ticket reopen` or `xf ticket add`), deliver it through the loop, and open a new Ship gate. An approval stands until a ticket goes back to work.
 
@@ -154,9 +154,9 @@ A gate is a decision that belongs to the human. Raise one the moment its conditi
 xf gate open <kind> --question "<the decision>" --recommend "<your recommendation>" --blocks <ticket ids | all>
 ```
 
-A gate holds its tickets both ways: they neither start nor get accepted until the human answers. Keep delivering every ticket it does not hold. When nothing else can move, `xf set-status waiting-human` and present the request (`assets/templates/approval-request.md`). Resolving the last open gate sets the state back to `delivering`. Silence is not approval. `references/gates.md` covers the authority matrix, approvals given through the tracker, and what to do after each answer.
+Keep delivering every ticket it does not hold. When nothing else can move, `xf set-status waiting-human` and present the request (`assets/templates/approval-request.md`). Silence is not approval. `references/gates.md` covers the authority matrix, approvals given through the tracker, and what to do after each answer.
 
-**Away.** A human who leaves can hand some of their gates to an approver until a time they name. It begins only when they say so in their own words, never from silence or from the request. Then read `references/away.md` before you do anything else: `xf-approver` rules on `launch`, `scope`, `design` and `quality` gates within what they left, every other kind waits for them, nothing is merged, and the loop goes on with what is not held.
+**Away.** A human who leaves can hand some of their gates to an approver until a time they name. It begins only when they say so in their own words, never from silence or from the request. Then read `references/away.md` before you do anything else: `xf-approver` rules on some kinds of gate, the others wait, and nothing is merged.
 
 ## Rules that always hold
 
@@ -183,7 +183,7 @@ A gate holds its tickets both ways: they neither start nor get accepted until th
   worktrees/          one working tree per ticket in flight
 ```
 
-The folder is local and git-ignored. When git tracks it, its approvals came with the repository and `xf` refuses to work: tell the human, and let them decide what to delete. Durable documents are published where the team keeps them: the PRD on the tracking issue, ADRs in the repository's ADR folder.
+The folder is local and git-ignored. When git tracks it, its approvals came with the repository and `xf` refuses to work: tell the human, and let them decide what to delete.
 
 ## Reference map
 
@@ -192,7 +192,8 @@ The folder is local and git-ignored. When git tracks it, its approvals came with
 | `references/discovery.md` | Discover: grilling the request into a shared understanding |
 | `references/spec.md` | Specify and Design: PRD, design document, ADRs, risk |
 | `references/planning.md` | Plan: tickets, the DAG, the launch package |
-| `references/deliver.md` | Before the first loop pass, and when resuming |
+| `references/one-ticket.md` | A Standard plan with one ticket |
+| `references/deliver.md` | Before the first loop pass with more tickets, and when resuming |
 | `references/orchestration.md` | Dispatching workers: contracts, isolation, parallelism, tokens |
 | `references/models.md` | Choosing a model and effort for a role |
 | `references/hosts.md` | What this host can do, and activation |

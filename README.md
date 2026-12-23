@@ -4,7 +4,7 @@
 [![skills.sh](https://skills.sh/b/ajaybhatia/xtremeflow)](https://skills.sh/ajaybhatia/xtremeflow)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-XtremeFlow is an engineering harness for coding agents, packaged as a skill. It makes an agent work the way a principal engineer runs a small team: agree the plan with you, get one approval, then deliver the tickets on its own with separate agents for building, testing and review, and stop only when a decision is really yours.
+XtremeFlow is an engineering harness for coding agents, packaged as a skill. It makes an agent work the way a principal engineer runs a small team: agree the plan with you, get your approval, then deliver the tickets on its own with separate agents for building, testing and review, and stop only when a decision is really yours.
 
 It has been run on Claude Code, Antigravity and OpenCode. Codex support is written from its documentation and has not been run yet. Any other agent that reads `AGENTS.md` gets the workflow without the role agents. It keeps tickets and pull requests in the tracker you already use.
 
@@ -12,7 +12,7 @@ It has been run on Claude Code, Antigravity and OpenCode. Codex support is writt
 
 Left alone, a coding agent tends to start typing before the problem is understood, mark its own work as done, and tell you the tests pass without having run them. Asking it to "be careful" does not change that. XtremeFlow changes it with three things:
 
-- **A plan you approve once.** The agent shapes the work with you, then asks for one approval that covers the plan and exactly which outward actions it may take: commit, push, open a pull request, write to the tracker.
+- **A plan you approve once.** The agent shapes the work with you, then asks for one approval that covers the plan and exactly which outward actions it may take: commit, push, open a pull request, write to the tracker. It asks you once more at the end, before the merge.
 - **A loop that runs without you.** After that approval the agent works through the tickets by itself. A separate agent with a fresh context reviews each change; on an agent without subagents, it is a second, cold pass. You get one line per finished ticket.
 - **Evidence instead of claims.** Every check is run through a small tool that records the command, the exit code and the commit. A ticket cannot be accepted without a passing record, and that record is posted on the ticket.
 
@@ -33,9 +33,11 @@ flowchart LR
     L --> M[Merge and close]
 ```
 
-**Triage** sizes the process to the task. A typo is fixed, checked and reported, with no ceremony. A bug fix gets a short plan. A new feature gets a specification, a design and a ticket plan.
+**Triage** sizes the process to the task. A typo is fixed, checked and reported, with no ceremony. A bug fix inside a function or two also gets a test that fails first and a review by a separate agent. A feature that fits the existing design gets a short plan. New architecture, or a feature that needs a design, gets a specification, a design and a ticket plan. Risk is judged apart from size: a high-risk change always gets a plan, independent QA and a security review, however small it is.
 
 **The launch gate** is the one approval before delivery. You see what will be built, in what order, how each ticket will be proven, and the permissions the agent is asking for.
+
+**The ship gate** is the second approval, before the merge. You see the evidence and what was not verified, and your answer also says whether the agent may merge. Work with a plan always passes both gates, even when it is a single ticket. Only the smallest changes, which are left uncommitted for you, have neither.
 
 **The deliver loop** then runs on its own. For each ticket: an implementer builds it on a work branch (its own when tickets run in parallel), the orchestrator reads the diff and records every check, a reviewer who did not write the code reviews it, findings go back for a fix, and the ticket is accepted only on passing evidence. Tickets that touch different files run in parallel.
 
@@ -99,7 +101,7 @@ A small request stays small. This is a real run in a test project, from the one-
 
 > I renamed `add` to `sum` in `math.js` and updated the import and calls in `app.js` and `math.test.js`. `npm test` passes (1 of 1), and no references to `add` remain in those three files. I didn't run `app.js` itself, and nothing is committed.
 
-A feature goes like this:
+A larger feature goes like this:
 
 1. The agent reads the code, then asks you the questions the code cannot answer, each with its own recommendation.
 2. It writes a short specification and design, and breaks the work into tickets.
@@ -225,7 +227,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies,
 ```text
 skills/xtremeflow/
   SKILL.md               the core every agent loads
-  references/            eighteen guides, loaded when needed
+  references/            nineteen guides, loaded when needed
   roles/                 implementer, QA, E2E, reviewer, security reviewer, approver
   assets/                templates, the activation block, model mappings
   scripts/xf.mjs         the state machine

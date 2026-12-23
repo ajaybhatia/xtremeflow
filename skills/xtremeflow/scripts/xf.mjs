@@ -75,8 +75,10 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
             launch only: [--allow ${MANDATE.join(',')}], the actions you ask for
+            ship only: [--allow merge]: its answer then decides the merge, whatever the mandate lists
   gate resolve <id> --approved|--rejected --by <human> --note "<their words>" [--link <tracker comment>]
             launch only: [--allow ${MANDATE.join(',')}] [--max-writers n] [--max-fix-cycles n]
+            ship opened with --allow merge: approving it needs --allow merge or --allow none
             resolving the last open gate ends the wait
             in Claude Code and Antigravity the answer is looked up in the conversation
   gate resolve <id> --proxy xf-approver --note "<why>" [--report <file>]
@@ -89,7 +91,8 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
   away start --note "<their words>"  their answer to the terms: an approver now decides for them
   away end                           the human is back: they have sent a message since they left
   away report                        markdown: what waits, what was decided, the tickets
-  can <action>                       exit 0 when the mandate allows the action
+  can <action>                       exit 0 when the mandate allows the action. For merge, the latest ship gate
+             that asked for it decides instead, unless a launch was approved after it
   decide "<decision>" --why "<reason>"
   evidence add --ticket <id> (--link url | --note "..") [--label name]
   evidence show --ticket <id> [--all]         markdown for the ticket comment
@@ -499,15 +502,32 @@ const holds = (gate, id) => gate.blocks.includes('*') || gate.blocks.includes(id
 const wide = (gate) => !gate.blocks.length || gate.blocks.includes('*');
 const holding = (state, id) => state.gates.filter((g) => g.status === 'open' && holds(g, id));
 const launched = (state) => state.gates.some((g) => g.kind === 'launch' && g.status === 'approved');
-// The ship approval that counts is the latest ship gate's, and only until a ticket goes back to work.
+// The ship approval that counts, or null: the latest ship gate's, and only until a ticket goes back to work.
 const shipped = (state) => {
   const gate = state.gates.findLast((g) => g.kind === 'ship');
-  return gate?.status === 'approved' && !state.tickets.some((t) => t.started > gate.at);
+  return gate?.status === 'approved' && !state.tickets.some((t) => t.started > gate.at) ? gate : null;
 };
 const unsettled = (state) => {
   const open = state.tickets.filter((t) => !SETTLED.includes(t.status)).map((t) => t.id);
   return open.length ? [`tickets still open: ${open.join(', ')}`] : [];
 };
+const ASK_MERGE = 'xf gate open ship --question "..." --allow merge';
+// Why the latest ship gate that asked for the merge does not cover it now, or null.
+function uncovered(state, asked) {
+  const again = `. Ask again: ${ASK_MERGE}`;
+  if (asked.status === 'open') return `${asked.id} asks for it and waits for the human's answer`;
+  if (asked.status === 'rejected') return `${asked.id} was rejected${again}`;
+  if (!asked.allows?.includes('merge')) return `${asked.id} was approved without the merge${again}`;
+  if (shipped(state) !== asked) return `work started again or another ship gate was opened since ${asked.id} allowed it${again}`;
+  const [tickets] = unsettled(state);
+  if (tickets) return `${asked.id} allows it only once every ticket is settled (${tickets})`;
+  const open = state.gates.find((g) => g.status === 'open');
+  if (open) return `${open.id} is still open: the human answers it first`;
+  // Which of two answers was said last cannot be told from when they were recorded, so neither is a yes.
+  const other = state.gates.find((g) => g.at > asked.opened && (g.status === 'rejected' || g.kind === 'launch'));
+  if (other) return `${other.id} was ${other.status} after ${asked.id} was opened${again}`;
+  return ['delivering', 'blocked'].includes(state.status) ? null : `the status is ${state.status}, and ${asked.id} allows it only while the work is delivering or blocked`;
+}
 // A ticket owns its files from the moment work starts until it is accepted.
 // A dependency that was dropped will never be accepted: the plan must be changed around it.
 const orphans = (state) => state.tickets.filter((t) => !SETTLED.includes(t.status))
@@ -639,8 +659,13 @@ function close(state, gate, { approved, allows, limits, ...answer }) {
   const lines = [`${gate.id}: ${gate.status} by ${gate.by} (${howSure(gate.checked)})`];
   if (gate.kind === 'launch' && approved) {
     state.mandate = { allows, ...limits, approvedBy: gate.by, approvedAt: gate.at, ...(gate.proxy && { until: gone(state).until }) };
-    lines.push(`mandate: ${allows.join(', ') || 'no outward action'}`, ...(gate.message ? [`given with: ${gate.message}`] : []));
+    lines.push(`mandate: ${allows.join(', ') || 'no outward action'}`);
   }
+  if (gate.kind === 'ship' && gate.asks && approved) {
+    gate.allows = allows;
+    lines.push(`merge: ${allows.length ? 'covered by this approval. Run `xf can merge` right before it: a later answer, an open gate or an open ticket can take it back' : 'not covered by this approval, whatever the mandate lists, until a later ship or launch approval allows it'}`);
+  }
+  if (lines.length > 1 && gate.message) lines.push(`given with: ${gate.message}`);
   if (state.status === 'waiting-human' && !state.gates.some((g) => g.status === 'open')) {
     moveInitiative(state, launched(state) ? 'delivering' : 'shaping');
     lines.push(`status: ${state.status}`);
@@ -672,6 +697,7 @@ function questions(state) {
   // Every further line of a text that an agent wrote is marked, so that it cannot pass for one of ours.
   const quoted = (text) => String(text).replace(/\n/g, '\n  | ');
   const held = (g) => (WHOLE.includes(g.kind) ? 'the whole initiative' : g.blocks.map((id) => (id === '*' ? 'every ticket' : quoted(`${id} ${state.tickets.find((t) => t.id === id)?.title ?? ''}`))).join('; ') || 'no ticket');
+  const more = '(?![\\w-])[^?？؟]*';
   const away = gone(state);
   const all = [
     away && {
@@ -696,11 +722,13 @@ function questions(state) {
           `Allowed now: ${allowed.join(', ') || 'none'}. What you allow replaces that list.`,
           `Limits: ${maxWriters} writers at a time, ${maxFixCycles} fix cycles per ticket`,
         ] : []),
+        ...(g.kind === 'ship' && g.asks ? ['Approving it allows the merge. If you have a condition, reject it and say why.'] : []),
       ].join('\n'),
       form: `approve ${g.id}" or "reject ${g.id}`,
-      fits: new RegExp(`^(?:approve|reject) ${literal(g.id)}(?![\\w-])[^?？؟]*$`, 'i'),
+      // An approval that allows the merge takes no further words: they could say not to merge.
+      fits: new RegExp(`^(?:approve ${literal(g.id)}${g.kind === 'ship' && g.asks ? '' : more}|reject ${literal(g.id)}${more})$`, 'i'),
       gate: g,
-      record: (s, { typed, by, allows }) => close(s, s.gates.find((x) => x.id === g.id), { approved: /^approve/i.test(typed), allows, limits: { maxWriters, maxFixCycles }, by, checked: 'terminal', note: typed, message: typed }),
+      record: (s, { typed, by, allows }) => close(s, s.gates.find((x) => x.id === g.id), { approved: /^approve/i.test(typed), allows: g.kind === 'ship' ? g.asks : allows, limits: { maxWriters, maxFixCycles }, by, checked: 'terminal', note: typed, message: typed }),
     })),
     state.terms?.until > now() && {
       text: `${quoted(state.terms.by)} wants to leave. The terms:\n  | ${quoted(state.terms.paragraph)}\nIf they are wrong, skip this and tell the agent what to correct.`,
@@ -825,7 +853,7 @@ function nextStep(state) {
   }
   if (state.status !== 'delivering') return null;
   if (unsettled(state).length) return 'Run the deliver loop: start what `xf next` lists';
-  if (shipped(state)) return 'The ship gate is approved: merge as the mandate allows, close out, then `xf set-status done`';
+  if (shipped(state)) return 'The ship gate is approved: merge when `xf can merge` says so, close out, then `xf set-status done`';
   const ship = state.gates.findLast((g) => g.kind === 'ship');
   if (ship?.status === 'rejected') return `The ship gate was rejected${ship.note ? ` ("${ship.note}")` : ''}: act on that, then open a new one`;
   return 'Every ticket is settled: finish the whole-diff review and the pull request, then open the ship gate';
@@ -1030,9 +1058,9 @@ const commands = {
         if (whole && s.gates.some((g) => g.kind === target && g.status === 'open')) fail(`a ${target} gate is already open`);
         const problems = target === 'launch' ? planProblems(s) : target === 'ship' ? [...(launched(s) ? [] : ['the ship gate follows an approved launch gate']), ...unsettled(s)] : [];
         if (problems.length) fail(problems.join('; '));
-        if (opts.allow !== undefined && target !== 'launch') fail('--allow names the actions a launch gate asks for: to widen the mandate, open another launch gate');
-        const asks = list(opts.allow).map((name) => oneOf(name, MANDATE, 'mandate action'));
-        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: opts.question, recommend: opts.recommend ?? null, blocks, ...(target === 'launch' && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
+        if (opts.allow !== undefined && !whole) fail('--allow names the actions a launch gate asks for: to widen the mandate, open another launch gate');
+        const asks = list(opts.allow).map((name) => (target === 'ship' ? oneOf(name, ['merge'], 'what a ship gate asks for') : oneOf(name, MANDATE, 'mandate action')));
+        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: opts.question, recommend: opts.recommend ?? null, blocks, ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
         s.gates.push(gate);
         if (whole) moveInitiative(s, 'waiting-human');
         return say(whole ? `${gate.id}\nstatus: ${s.status}\nThe human answers here, or in a terminal of their own: ${confirmBy(root, slug)}` : gate.id);
@@ -1046,10 +1074,12 @@ const commands = {
       if (opts.proxy && decided.length) fail(`--${decided[0]} does not go with --proxy: xf reads the ruling in the approver's report. Pass only --note "<why>"`);
       if (!opts.proxy && Boolean(opts.approved) === Boolean(opts.rejected)) fail('pass exactly one of --approved or --rejected');
       if (opts.report && !opts.proxy) fail('--report holds what an approver ruled: it goes with --proxy xf-approver');
-      const mandateOpt = decided.find((name) => /^(allow|max-)/.test(name));
-      if (mandateOpt && !(gate.kind === 'launch' && opts.approved)) fail(`--${mandateOpt} sets the mandate, which only an approved launch gate does: to widen it, open another launch gate`);
+      const shipAsks = gate.kind === 'ship' && gate.asks && opts.approved;
+      const mandateOpt = decided.find((name) => /^(allow|max-)/.test(name) && !(shipAsks && name === 'allow'));
+      if (mandateOpt && !(gate.kind === 'launch' && opts.approved)) fail(`--${mandateOpt} sets the mandate, which only an approved launch gate does: to widen it, open another launch gate. --allow also goes with the approval of a ship gate that was opened with --allow merge`);
+      if (shipAsks && !['merge', 'none'].includes(opts.allow)) fail(`${gate.id} asks for the merge, so say what they answered to that: --allow merge when their words allow the merge, or --allow none`);
       const { ruling, allows, signed } = opts.proxy ? byProxy(root, s, gate, opts.report)
-        : { ruling: opts.approved ? 'APPROVE' : 'REJECT', allows: list(opts.allow).map((name) => oneOf(name, MANDATE, 'mandate action')), signed: byHuman(root, s, gate, opts) };
+        : { ruling: opts.approved ? 'APPROVE' : 'REJECT', allows: list(shipAsks && opts.allow === 'none' ? '' : opts.allow).map((name) => oneOf(name, MANDATE, 'mandate action')), signed: byHuman(root, s, gate, opts) };
       if (ruling === 'HOLD') {
         gate.held = opts.note;
         return say(`${gate.id}: held for the human`);
@@ -1064,11 +1094,20 @@ const commands = {
     const action = oneOf(pos[0], MANDATE, 'action');
     const s = read(root, slug);
     const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
-    if (s.mandate.until && s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: open a launch gate for the human to answer (xf gate open launch --question "...")`);
-    if (!s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: raise an outward gate (xf gate open outward --question "...")`);
+    const asked = action === 'merge' && s.gates.findLast((g) => g.kind === 'ship' && g.asks);
+    // That gate decides, until a launch that was asked for after its answer is approved.
+    const byShip = asked && !s.gates.some((g) => g.kind === 'launch' && g.status === 'approved' && g.opened > asked.at);
+    if (byShip) {
+      const why = uncovered(s, asked);
+      if (why) fail(`merge is not allowed: ${why}`);
+    } else {
+      const how = action === 'merge' && `ask for it at the ship gate (${ASK_MERGE})`;
+      if (s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: ${how || 'open a launch gate for the human to answer (xf gate open launch --question "...")'}`);
+      if (!s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: ${how || 'raise an outward gate (xf gate open outward --question "...")'}`);
+    }
     if (away)
       fail(`${away.by} is ${away.until > now() ? `away and did not leave ${action}` : `not back, and what they left ended ${away.until}`}: ${action} waits for them. Once they are back: xf away end --slug ${away.slug}`);
-    say(`yes: the mandate allows ${action}`);
+    say(`yes: the ${byShip ? `ship approval allows merge (${howSure(asked.checked)})` : `mandate allows ${action}`}`);
   },
 
   away({ root, slug, pos, opts }) {
