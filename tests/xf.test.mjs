@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { accept, approve, finish, guard, launched, NODE, pass, patch, repo, XF_RUN } from './helpers.mjs';
+import { accept, approve, finish, guard, launched, NODE, pass, patch, repo, SIZED, XF_RUN } from './helpers.mjs';
 
 test('init creates a shaping initiative and ignores local-only files', () => {
   const r = repo();
@@ -41,7 +41,7 @@ test('delivery starts only after a human approves the launch gate', () => {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo');
   assert.match(r.no('gate', 'open', 'launch', '--question', 'Go?'), /the plan has no tickets yet/);
-  r.ok('ticket', 'add', 'T-1', '--title', 'API');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED);
   assert.match(r.no('set-status', 'delivering'), /approved launch gate/);
   assert.match(r.no('ticket', 'set', 'T-1', 'in-progress'), /only while the initiative is delivering/);
   assert.match(r.no('gate', 'open', 'ship', '--question', 'Merge?'), /follows an approved launch gate/);
@@ -116,7 +116,7 @@ test('one claim has many spellings, and a claim that leaves the repository is a 
 test('the writer limit caps parallel work', () => {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo');
-  for (const id of ['A', 'B', 'C']) r.ok('ticket', 'add', id, '--title', id, '--files', `${id}/**`);
+  for (const id of ['A', 'B', 'C']) r.ok('ticket', 'add', id, '--title', id, ...SIZED, '--files', `${id}/**`);
   r.ok('gate', 'open', 'launch', '--question', 'Go?');
   r.ok('gate', 'resolve', 'G-01', '--approved', '--by', 'maintainer', '--note', 'yes', '--max-writers', '2');
   assert.deepEqual(JSON.parse(r.ok('next', '--json')).start, ['A', 'B']);
@@ -228,8 +228,8 @@ test('the high-risk verdicts are owed by build and ops tickets, and not by one a
 function owing(...more) {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo', ...more);
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--risk', 'high', '--files', 'a');
-  r.ok('ticket', 'add', 'T-2', '--title', 'UI', '--risk', 'normal', '--files', 'b');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '--risk', 'high', '--files', 'a');
+  r.ok('ticket', 'add', 'T-2', '--title', 'UI', ...SIZED, '--risk', 'normal', '--files', 'b');
   const gate = (kind, end, ...options) => {
     const [id] = r.ok('gate', 'open', kind, '--question', '?', ...options).split('\n');
     r.ok('gate', 'resolve', id, `--${end}`, '--by', 'maintainer', '--note', 'ok');

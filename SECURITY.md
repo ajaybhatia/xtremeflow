@@ -6,10 +6,11 @@ Please report a vulnerability privately through GitHub: the **Report a vulnerabi
 
 ## What the skill runs
 
-XtremeFlow is instructions plus three small Node.js scripts with no dependencies. It makes no network calls and collects nothing.
+XtremeFlow is instructions plus four small Node.js scripts with no dependencies. It collects nothing, and its scripts make no network calls themselves; `xf-ticket.mjs` runs `git` and `gh`. `gh` talks to GitHub, and with claims on `git` reads, fetches and pushes on the remote you name.
 
-- `xf.mjs` reads and writes `.xtremeflow/` in your repository and executes nothing, so allowing it in your agent's permission settings cannot run a command. It reads no state and writes nothing through a symbolic link there. It does record approvals (`xf gate resolve`, `xf away start`, `xf confirm`): the next section says how far those are checked.
+- `xf.mjs` reads and writes `.xtremeflow/` in your repository and executes nothing, so allowing it in your agent's permission settings cannot run a command. It reads no state and writes nothing through a symbolic link there. `xf usage` also reads the transcripts of this repository's Claude Code sessions and of the agents they started, from Claude Code's own folder, and only counts: it prints token numbers by role and ticket. It does record approvals (`xf gate resolve`, `xf away start`, `xf confirm`): the next section says how far those are checked. A verdict that a colleague reported is recorded on the agent's word.
 - `xf-run.mjs` executes the command it is given, exactly as given, and stores the output in `.xtremeflow/<slug>/evidence/`. Allowing it is the same as allowing every command, so leave it to your agent's normal permission checks.
+- `xf-ticket.mjs` runs a fixed set of `git` and `gh` commands around a ticket, never a command it was given. It makes and removes branches and worktrees, and `claim/` branches on the remote you name, and writes assignees, labels and comments on GitHub, only as far as the mandate in the state allows; the git hooks of your repository run as usual.
 - `activate.mjs` writes to `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and, with `--host`, to the agent and hook folders of the hosts you name. It writes and deletes nothing through a link that leads out of the repository or into `.git`. `--dry-run` shows the changes first, and `--remove` undoes them.
 - The hooks run `xf context` when a session starts and `xf guard` when the agent tries to stop. On Claude Code, `xf sign` also runs before shell commands and file edits. It writes nothing. Set `XTREMEFLOW_GUARD=off` to disable the guard.
 
@@ -33,7 +34,7 @@ All this catches an agent that drifts: one that approves its own plan, takes ano
 - It can start a second Claude Code session and write the prompt itself. That prompt then counts as yours.
 - A comment it posts with your token carries your name. When it leaves out the marker, `xf` cannot tell it from yours.
 - `xf` believes what an MCP server returned from a tool that is named like one for issues, comments or reviews. A server that returns other people's data in the shape of a comment could pass for a tracker.
-- Naming an account is enough to let it answer, whatever you said about it.
+- Naming an account is enough to let it answer, whatever you said about it, unless it is or was owner, holder or reporter of a ticket. Such an account counts as yours only when you answered by link from it before, typed it in `xf confirm`, or work alone: claims are off, no other name is in the plan, and it owns a ticket. A name recorded with an answer in the chat proves no account.
 - The words with which you say that you are leaving can still close a gate when they are recorded before the away starts. No code can tell.
 - The approver is another model with a shell, instructed not to change anything, and the agent it judges writes its instructions. It is a second opinion, not a control you can rely on alone.
 

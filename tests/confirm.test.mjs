@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { AGENT_SHELL, ALLOW, BEFORE, GATE, launched, NAME, noTerminal, patch, repo, session, terminal, until, XF } from './helpers.mjs';
+import { AGENT_SHELL, ALLOW, BEFORE, GATE, launched, NAME, noTerminal, patch, repo, session, SIZED, terminal, until, XF } from './helpers.mjs';
 
 function planned(...more) {
   const r = repo();
   r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--files', 'src/api/**');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '--files', 'src/api/**');
   r.ok('gate', 'open', 'launch', '--question', 'Approve the plan?', '--recommend', 'approve', ...more);
   return r;
 }
@@ -52,7 +52,7 @@ test('in a terminal the human answers a launch and the actions it asks for', { s
     [NAME, 'ajay'],
   ]);
   assert.equal(status, 0, out);
-  assert.match(out, /\ndemo: Demo\nG-01 launch: Approve the plan\?\nRecommendation: approve\nHolds: the whole initiative\nTickets:\n {2}T-1 API \(build, normal risk\)\nActions asked for: commit, push\nAllowed now: none\. What you allow replaces that list\.\nLimits: 3 writers at a time, 2 fix cycles per ticket\n/);
+  assert.match(out, /\ndemo: Demo\nG-01 launch: Approve the plan\?\nRecommendation: approve\nHolds: the whole initiative\nTickets:\n {2}T-1 API \(build, normal risk\) {2}\[model sonnet, effort medium\]\nActions asked for: commit, push\nAllowed now: none\. What you allow replaces that list\.\nLimits: 3 writers at a time, 2 fix cycles per ticket\n/);
   assert.match(out, /G-01: approved by ajay \(confirmed in a terminal\)\nmandate: commit, open-pr\n[^]*status: delivering\nmore than the gate asked for: open-pr\n/);
   const { gates: [gate], mandate } = r.state();
   assert.deepEqual([gate.status, gate.by, gate.checked, gate.note], ['approved', 'ajay', 'terminal', 'approve G-01, but keep it small\nallow commit, open-pr']);
@@ -127,10 +127,16 @@ test('a plan that changed while they read it is shown again', { skip: noTerminal
       patch(r, (s) => s.tickets.push({ id: 'T-4', title: 'Drop the table', type: 'ops', risk: 'critical' }));
       return 'ajay';
     }],
+    [GATE('G-02'), 'approve G-02'],
+    [ALLOW, () => {
+      r.ok('ticket', 'edit', 'T-2', '--owner', 'Sam', '--held', 'Kim');
+      return 'allow commit';
+    }],
     [GATE('G-02'), ''],
   ]);
-  assert.match(out, /Tickets:\n {2}T-1 API \(build, normal risk\)\n {2}T-2 UI \(build, normal risk\)\nActions asked for: commit\nAllowed now: commit, push\. /);
+  assert.match(out, /Tickets:\n {2}T-1 API \(build, normal risk\) {2}\[model sonnet, effort medium\]\n {2}T-2 UI \(build, normal risk\) {2}\[model sonnet, effort medium\]\nActions asked for: commit\nAllowed now: commit, push\. /);
   assert.match(out, /This has changed since it was shown[^]* {2}T-4 Drop the table \(ops, critical risk\)\n/);
+  assert.match(out, /T-2 UI \(build, normal risk\) {2}\[model sonnet, effort medium, owner Sam\] {2}held by Kim, elsewhere\n/);
   assert.equal(r.state().gates[1].status, 'open');
 });
 
@@ -164,7 +170,7 @@ test('during an away the human answers a gate of another initiative in a termina
   const r = launched();
   patch(r, (s) => s.aways.push({ by: 'ajay', until: until(3), allows: [], words: 'x', message: 'x', from: new Date().toISOString(), ended: null }));
   r.ok('init', 'side', '--title', 'Side');
-  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', '--slug', 'side');
+  r.ok('ticket', 'add', 'S-1', '--title', 'Extra', ...SIZED, '--slug', 'side');
   r.ok('gate', 'open', 'launch', '--question', '?', '--slug', 'side');
   const { out } = await confirm(r, [[GATE('G-01'), 'approve G-01'], [ALLOW, 'allow none'], [NAME, 'ajay']], {}, 'side');
   assert.match(out, /G-01: approved by ajay \(confirmed in a terminal\)/);

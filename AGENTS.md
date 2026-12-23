@@ -1,6 +1,6 @@
 # Working in this repository
 
-This repository is the source of the XtremeFlow skill. Its product is prose that other agents follow, plus three zero-dependency Node.js scripts.
+This repository is the source of the XtremeFlow skill. Its product is prose that other agents follow, plus four zero-dependency Node.js scripts.
 
 - Run `npm run check` before you call anything done. It validates the skill and runs the tests.
 - `CONTRIBUTING.md` says what lives where, and how to write for agents. Read it before editing anything under `skills/xtremeflow/`.

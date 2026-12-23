@@ -30,6 +30,12 @@ Risk: <normal | high | critical>
 
 <The main path and the main failure path, step by step.>
 
+## Best practice this follows
+
+| Decision and practice | Link | Where we differ, and why |
+|---|---|---|
+| <the decision, and the practice or value chosen> | <the page opened, "our own", or "not checked: <why>"> | <or "nowhere"> |
+
 ## Alternatives considered
 
 | Option | Why not |
@@ -38,9 +44,9 @@ Risk: <normal | high | critical>
 
 ## Risks
 
-| Risk | Likelihood | Impact | Mitigation | Ticket |
-|---|---|---|---|---|
-| <what could go wrong> | <low, medium, high> | <who is hit, how badly> | <the control> | <id> |
+| Id | Risk | Likelihood | Impact | Mitigation | Ticket |
+|---|---|---|---|---|---|
+| K-1 | <what could go wrong> | <low, medium, high> | <who is hit, how badly> | <the control> | <id> |
 
 ## Security and privacy
 

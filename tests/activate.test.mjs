@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { noLinks } from './helpers.mjs';
+import { noLinks, XF_TICKET } from './helpers.mjs';
 
 const ACTIVATE = fileURLToPath(new URL('../skills/xtremeflow/scripts/activate.mjs', import.meta.url));
 const START = '<!-- xtremeflow:start -->';
@@ -112,11 +112,31 @@ test('--host writes role agents in each host format', () => {
   assert.match(codex, /\nmodel = "gpt-6\.3-astra"\nmodel_reasoning_effort = "xhigh"\n/);
   assert.match(codex, /developer_instructions = '''\nYou are the security reviewer[\s\S]*'''\n$/);
 
-  assert.match(r.read('.opencode/agents/xf-reviewer.md'), /mode: subagent\npermissions:\n {2}- action: edit\n {4}resource: "\*"\n {4}effect: deny\n---/);
-  assert.ok(!r.read('.opencode/agents/xf-implementer.md').includes('permissions:'));
+  assert.match(r.read('.opencode/agents/xf-reviewer.md'), /mode: subagent\npermissions:\n {2}- action: edit\n {4}resource: "\*"\n {4}effect: deny\n {2}- action: subagent\n {4}resource: "\*"\n {4}effect: deny\n---/);
+  assert.doesNotMatch(r.read('.opencode/agents/xf-implementer.md'), /action: edit/);
 
   const roles = fs.readdirSync(path.dirname(ACTIVATE) + '/../roles').length;
   for (const dir of ['.claude/agents', '.agents/agents', '.codex/agents', '.opencode/agents']) assert.equal(fs.readdirSync(path.join(r.dir, dir)).length, roles, dir);
+});
+
+test('the lead can dispatch agents and cannot edit, in each host format; no other role can dispatch', () => {
+  const r = repo();
+  r.ok('--host', ALL_HOSTS);
+  const dispatch = [
+    ['.claude/agents/xf-lead.md', /\ntools: Read, Grep, Glob, Bash, Agent\n---\n/, /^tools:.*\bAgent\b/m],
+    ['.agents/agents/xf-lead.md', /tools:\n {2}- read_file\n {2}- run_command\n {2}- send_message\n {2}- invoke_subagent\nmodel: pro\n---/, /- invoke_subagent/],
+    ['.opencode/agents/xf-lead.md', /permissions:\n {2}- action: edit\n {4}resource: "\*"\n {4}effect: deny\n {2}- action: subagent\n {4}resource: "\*"\n {4}effect: allow\n {2}- action: subagent\n {4}resource: "xf-approver"\n {4}effect: deny\n---/, /effect: allow/],
+  ];
+  for (const [file, whole, sign] of dispatch) {
+    assert.match(r.read(file), whole);
+    const dir = path.dirname(file);
+    for (const other of fs.readdirSync(path.join(r.dir, dir)).filter((name) => name !== 'xf-lead.md')) assert.doesNotMatch(r.read(`${dir}/${other}`), sign, `${dir}/${other}`);
+  }
+  // OpenCode lets every agent dispatch unless a rule denies it, and the last rule that matches counts.
+  const files = fs.readdirSync(path.join(r.dir, '.opencode/agents')).filter((name) => name !== 'xf-lead.md');
+  for (const name of files) assert.match(r.read(`.opencode/agents/${name}`), /action: subagent\n {4}resource: "\*"\n {4}effect: deny\n---/, name);
+  // Codex has no list of tools in an agent file: the role's own words are what it gets.
+  assert.match(r.read('.codex/agents/xf_lead.toml'), /You write no code and edit no file/);
 });
 
 test('--host wires the hooks next to the ones already there', () => {
@@ -266,4 +286,27 @@ test('unknown hosts and options are refused', () => {
   assert.match(r.run('--host', 'emacs').stderr, /unknown host "emacs"/);
   assert.match(r.run('--frobnicate').stderr, /unknown option --frobnicate/);
   assert.deepEqual(r.tree(), []);
+});
+
+const SKILL = path.join(path.dirname(ACTIVATE), '..');
+const texts = (dir) => fs.readdirSync(path.join(SKILL, dir)).map((name) => [name, fs.readFileSync(path.join(SKILL, dir, name), 'utf8')]);
+
+test('a role that uses one of the scripts says where it is: its agent has not read SKILL.md', () => {
+  let used = 0;
+  for (const [name, text] of texts('roles')) {
+    const code = text.match(/```[\s\S]*?```|`[^`\n]+`/g)?.join('\n') ?? '';
+    for (const [, script] of code.matchAll(/(?:^|[\s`(])(xf(?:-run|-ticket)?)(?=[\s`])/gm)) {
+      used += 1;
+      assert.ok(text.includes(`scripts/${script}.mjs`), `${name}: ${script}`);
+    }
+  }
+  assert.ok(used > 0);
+});
+
+test('the references name every option of xf-ticket where they speak of it', () => {
+  const help = spawnSync(process.execPath, [XF_TICKET, 'help'], { encoding: 'utf8' }).stdout;
+  const lines = texts('references').flatMap(([, text]) => text.split('\n')).filter((line) => line.includes('`xf-ticket')).join('\n');
+  const options = new Set(help.match(/--[a-z][a-z-]*/g));
+  assert.ok(options.size > 5);
+  for (const option of options) assert.match(lines, new RegExp(`${option}\\b(?!-)`), option);
 });

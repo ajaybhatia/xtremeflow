@@ -30,7 +30,7 @@ Ask only where the answer is unknown and would change the design or the plan.
 How to ask:
 
 - Three to five questions a round, the most consequential first. Their answers prune the rest.
-- Each question carries its options and your recommendation with a reason.
+- Each question carries its options and your recommendation with a reason, researched first where the decision calls for it (`references/spec.md`, Research before deciding).
 - Use the host's question tool when it has one.
 - Decisions that are cheap to reverse are yours. Make them and move on.
 - Where the human has delegated a kind of decision, decide it and state it.

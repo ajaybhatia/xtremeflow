@@ -7,11 +7,13 @@
 
 ## Plan
 
-| Ticket | Type | Risk | Depends on | Delivers |
-|---|---|---|---|---|
-| T-01 | <type> | <risk> | <ids> | <the outcome> |
+| Ticket | Type | Risk | Depends on | Model, effort | Delivers |
+|---|---|---|---|---|---|
+| T-01 | <type> | <risk> | <ids> | <model>, <effort> | <the outcome> |
 
 First wave, in parallel: <ids>. Critical path: <ids>.
+
+<Several people:> Owners: <name>: <ids>. Claims on: <remote>.
 
 ## Proof
 
@@ -26,11 +28,15 @@ System verification: <the ticket, and what it runs>.
 - <risk>: <mitigation>
 - One-way door: <decision>. Approving this launch approves the decision. A step that destroys or migrates data, and every irreversible step on critical risk, still stops at its own `one-way-door` gate with the rehearsal.
 
+## Before the first deployment
+
+- <what only a deployment can settle, or "nothing yet">
+
 ## How it will run
 
 - Branch model: <single | integration | trunk>, landing on `<branch>` through <one pull request | a pull request per ticket>
 - Tickets published to: <tracker>. Documents: <where the PRD, the design and the ADRs will live>
-- Models: <the orchestrator's model, and any role that departs from its default tier>
+- Orchestrator's model: <model>. Team ceiling: <from `brief.md`, or none>
 - The host will still prompt for: <commands>, unless you allow them
 
 ## Mandate requested

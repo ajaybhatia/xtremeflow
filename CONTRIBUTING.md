@@ -21,7 +21,8 @@ That runs the validator and the tests. Both must pass before a pull request.
 | `skills/xtremeflow/roles/` | The role agents. These are the source; activation generates the per-host copies |
 | `skills/xtremeflow/assets/` | Templates, the activation block, and `hosts.json` with the model mappings |
 | `skills/xtremeflow/scripts/xf.mjs` | The state machine. Run directly it executes nothing; its `run` command works only when entered through `xf-run.mjs` |
-| `skills/xtremeflow/scripts/xf-run.mjs` | The one script that executes a command: it runs a check and records the result |
+| `skills/xtremeflow/scripts/xf-run.mjs` | The one script that executes a command you give it: it runs a check and records the result |
+| `skills/xtremeflow/scripts/xf-ticket.mjs` | Starts, finishes and syncs a ticket. It executes only `git` and `gh` |
 | `skills/xtremeflow/scripts/activate.mjs` | The installer for instruction files, role agents and hooks |
 | `hooks/`, `.claude-plugin/` | The Claude Code plugin |
 | `scripts/validate.mjs`, `tests/` | What keeps all of it honest |

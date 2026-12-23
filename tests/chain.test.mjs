@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { launched, NODE, pass, patch, repo, session, typed } from './helpers.mjs';
+import { launched, NODE, pass, patch, repo, session, SIZED, typed } from './helpers.mjs';
 
 const split = (line) => line.split(' ');
 
 test('a chain runs its commands in order, each as if called alone', () => {
   const r = repo();
-  const out = r.ok('init', 'demo', '--title', 'Demo', '+', 'ticket', 'add', 'T-1', '--title', 'API', '+', 'check', '+', 'gate', 'open', 'launch', '--question', 'Go?');
+  const out = r.ok('init', 'demo', '--title', 'Demo', '+', 'ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '+', 'check', '+', 'gate', 'open', 'launch', '--question', 'Go?');
   assert.match(out, /state\.json\nT-1: todo\ndemo: state is consistent\nG-01\nstatus: waiting-human\n/);
   r.ok('gate', 'resolve', 'G-01', '--approved', '--by', 'maintainer', '--note', 'yes', '+', 'ticket', 'set', 'T-1', 'in-progress', '+', 'ticket', 'set', 'T-1', 'in-review');
   pass(r, 'T-1');
