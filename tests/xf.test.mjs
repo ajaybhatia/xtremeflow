@@ -463,13 +463,12 @@ test('approving a ship gate that asks for the merge says whether the merge is al
     assert.match(r.no(...refused), why, refused.join(' '));
     assert.deepEqual(r.state(), before);
   }
-  assert.match(r.ok(...answer(id, 'approved', '--allow', 'none')), /\nmerge: not covered by this approval\n/);
+  assert.match(r.ok(...answer(id, 'approved', '--allow', 'none')), /\nmerge: not covered by this approval, whatever/);
   assert.deepEqual(r.state().gates.at(-1).allows, []);
 
   const silent = openShip(r);
   for (const allow of ['merge', 'none']) assert.match(r.no(...answer(silent, 'approved', '--allow', allow)), /only an approved launch gate/);
   r.ok(...answer(silent, 'approved'));
-  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/);
 
   r.ok('gate', 'open', 'launch', '--question', '?');
   assert.match(r.no(...answer('G-04', 'approved', '--allow', 'none')), /mandate action must be one of/);
@@ -488,40 +487,92 @@ test('a ship approval covers the merge while it stands, and leaves the mandate a
 
   r.ok('ticket', 'reopen', 'T-1', '--note', 'broke');
   finish(r, 'T-1');
-  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/, 'work after the approval ends it');
+  assert.match(r.no('can', 'merge'), /work started again .* since G-02 allowed it.*--allow merge/);
   cover();
   covered();
 
   const later = openShip(r, '--allow', 'merge');
-  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/, 'an open ship gate replaces it');
+  assert.match(r.no('can', 'merge'), /G-04 asks for it and waits for the human/);
   r.ok(...answer(later, 'rejected'));
-  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/, 'so does a rejected one');
+  assert.match(r.no('can', 'merge'), /G-04 was rejected.*--allow merge/);
   cover();
   r.ok(...answer(openShip(r), 'approved'));
-  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/, 'and one approved without the merge');
+  assert.match(r.no('can', 'merge'), /another ship gate was opened since G-05 allowed it/);
 });
 
-test('a ship approval covers no merge while a ticket is open, and the mandate still does', () => {
-  for (const [mandate, can] of [['commit', 'no'], ['commit,merge', 'ok']]) {
+test('a ship approval covers no merge while a ticket is open, whatever the mandate says', () => {
+  for (const mandate of ['commit', 'commit,merge']) {
     const r = settled(mandate);
     r.ok(...answer(openShip(r, '--allow', 'merge'), 'approved', '--allow', 'merge'));
     r.ok('ticket', 'add', 'T-4', '--title', 'Late', '--files', 'docs/**');
-    assert.match(r[can]('can', 'merge'), can === 'no' ? /G-02 allows it only once every ticket is settled \(tickets still open: T-4\)/ : /yes: the mandate allows merge/);
+    assert.match(r.no('can', 'merge'), /G-02 allows it only once every ticket is settled \(tickets still open: T-4\)/);
     r.ok('ticket', 'set', 'T-4', 'dropped', '--note', 'not now');
-    assert.match(r.ok('can', 'merge'), /yes: the ship approval allows merge/, 'dropped without work, it changes nothing');
+    assert.match(r.ok('can', 'merge'), /yes: the ship approval allows merge \(not checked: no conversation to check against\)/, 'dropped without work, it changes nothing');
   }
 });
 
-test('a ship approval without the merge that was asked for overrules the mandate', () => {
+test('once a ship gate asked for the merge, its answer decides and not the mandate, until a later launch', () => {
   const r = settled('commit,merge');
-  r.ok(...answer(openShip(r, '--allow', 'merge'), 'approved', '--allow', 'none'));
-  assert.match(r.no('can', 'merge'), /G-02 was approved without the merge.*--allow merge/);
-  r.ok('can', 'commit');
-  r.ok('gate', 'open', 'launch', '--question', 'Merge after all?');
-  r.ok(...answer('G-03', 'approved', '--allow', 'commit,merge'));
-  assert.match(r.ok('can', 'merge'), /yes: the mandate allows merge/, 'a mandate given after it is the later word');
-  r.ok(...answer(openShip(r, '--allow', 'merge'), 'approved', '--allow', 'none'));
-  assert.match(r.no('can', 'merge'), /G-04 was approved without the merge/);
+  const relaunch = (...allow) => {
+    r.ok('gate', 'open', 'launch', '--question', '?');
+    r.ok(...answer(r.state().gates.at(-1).id, 'approved', ...allow));
+  };
   r.ok(...answer(openShip(r), 'approved'));
   assert.match(r.ok('can', 'merge'), /yes: the mandate allows merge/, 'a ship gate that did not ask leaves it to the mandate');
+
+  const asked = openShip(r, '--allow', 'merge');
+  assert.match(r.no('can', 'merge'), /G-03 asks for it and waits/);
+  assert.match(r.ok(...answer(asked, 'approved', '--allow', 'none')), /\nmerge: not covered by this approval, whatever the mandate lists/);
+  const refused = () => assert.match(r.no('can', 'merge'), /G-03 was approved without the merge.*--allow merge/);
+  refused();
+  r.ok('can', 'commit');
+  r.ok('ticket', 'reopen', 'T-1', '--note', 'broke');
+  refused();
+  finish(r, 'T-1');
+  refused();
+  const plain = openShip(r);
+  refused();
+  r.ok(...answer(plain, 'approved'));
+  refused();
+  relaunch('--allow', 'commit,merge');
+  assert.match(r.ok('can', 'merge'), /yes: the mandate allows merge/);
+
+  r.ok(...answer(openShip(r, '--allow', 'merge'), 'rejected'));
+  assert.match(r.no('can', 'merge'), /G-06 was rejected/);
+  for (const allow of [['--allow', 'commit'], []]) {
+    r.ok(...answer(openShip(r, '--allow', 'merge'), 'approved', '--allow', 'merge'));
+    r.ok('can', 'merge');
+    relaunch(...allow);
+    assert.match(r.no('can', 'merge'), /the mandate does not allow merge/, 'a later launch without merge takes it back');
+  }
+});
+
+test('a ship approval covers no merge while a gate is open, after one is rejected, or once the work stops', () => {
+  const covered = () => {
+    const r = settled();
+    r.ok(...answer(openShip(r, '--allow', 'merge'), 'approved', '--allow', 'merge'));
+    return r;
+  };
+  for (const kind of ['security', 'one-way-door', 'outward', 'production', 'launch']) {
+    const r = covered();
+    r.ok('gate', 'open', kind, '--question', '?');
+    assert.match(r.no('can', 'merge'), /G-03 is still open/, kind);
+    r.ok(...answer('G-03', 'rejected'));
+    assert.match(r.no('can', 'merge'), /G-03 was rejected after G-02 allowed it.*--allow merge/, kind);
+  }
+  const r = covered();
+  r.ok('gate', 'open', 'security', '--question', '?');
+  r.ok(...answer('G-03', 'approved'));
+  r.ok('can', 'merge');
+  r.ok('set-status', 'blocked', '--next', 'CI is down');
+  r.ok('can', 'merge');
+  r.ok('set-status', 'paused', '--next', 'later');
+  assert.match(r.no('can', 'merge'), /the status is paused/);
+  r.ok('set-status', 'delivering');
+  r.ok('can', 'merge');
+  for (const end of [['done'], ['cancelled', '--next', 'not needed']]) {
+    const ended = covered();
+    ended.ok('set-status', ...end);
+    assert.match(ended.no('can', 'merge', '--slug', 'demo'), new RegExp(`the status is ${end[0]}`));
+  }
 });

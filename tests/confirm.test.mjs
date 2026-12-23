@@ -83,12 +83,15 @@ test('in a terminal, approving a ship gate that asks for the merge allows it, an
   ship('--allow', 'merge');
   await confirm(r, [[GATE('G-03'), 'reject G-03 not yet'], [NAME, 'ajay']]);
   assert.equal(r.state().gates[2].status, 'rejected');
-  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/);
+  assert.match(r.no('can', 'merge'), /G-03 was rejected/);
   ship('--allow', 'merge');
   const { out } = await confirm(r, [[GATE('G-04'), 'approve G-04, but do not merge'], [GATE('G-04'), 'approve G-04'], [NAME, 'ajay']]);
   assert.match(out, /\nApproving it allows the merge\./);
   assert.match(out, /G-04: approved by ajay \(confirmed in a terminal\)\nmerge: covered by this approval/);
-  r.ok('can', 'merge');
+  assert.match(r.ok('can', 'merge'), /yes: the ship approval allows merge \(confirmed in a terminal\)/);
+  r.ok('gate', 'open', 'launch', '--question', 'Go on?');
+  await confirm(r, [[GATE('G-05'), 'approve G-05'], [ALLOW, 'allow none'], [NAME, 'ajay']]);
+  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/);
 });
 
 test('confirm records what was shown, and shows it again when it has changed', { skip: noTerminal }, async () => {

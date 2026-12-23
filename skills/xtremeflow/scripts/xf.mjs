@@ -75,7 +75,7 @@ const USAGE = `xf <command> [--slug <initiative>] [--dir <repo>]
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
             launch only: [--allow ${MANDATE.join(',')}], the actions you ask for
-            ship only: [--allow merge], when the mandate lacks it: the approval can then cover this one merge
+            ship only: [--allow merge]: its answer then decides the merge, whatever the mandate lists
   gate resolve <id> --approved|--rejected --by <human> --note "<their words>" [--link <tracker comment>]
             launch only: [--allow ${MANDATE.join(',')}] [--max-writers n] [--max-fix-cycles n]
             ship opened with --allow merge: approving it needs --allow merge or --allow none
@@ -510,6 +510,22 @@ const unsettled = (state) => {
   const open = state.tickets.filter((t) => !SETTLED.includes(t.status)).map((t) => t.id);
   return open.length ? [`tickets still open: ${open.join(', ')}`] : [];
 };
+const ASK_MERGE = 'xf gate open ship --question "..." --allow merge';
+// Why the latest ship gate that asked for the merge does not cover it now, or null.
+function uncovered(state, asked) {
+  const again = `. Ask again: ${ASK_MERGE}`;
+  if (asked.status === 'open') return `${asked.id} asks for it and waits for the human's answer`;
+  if (asked.status === 'rejected') return `${asked.id} was rejected${again}`;
+  if (!asked.allows?.includes('merge')) return `${asked.id} was approved without the merge${again}`;
+  if (shipped(state) !== asked) return `work started again or another ship gate was opened since ${asked.id} allowed it${again}`;
+  const [tickets] = unsettled(state);
+  if (tickets) return `${asked.id} allows it only once every ticket is settled (${tickets})`;
+  const open = state.gates.find((g) => g.status === 'open');
+  if (open) return `${open.id} is still open: the human answers it first`;
+  const rejected = state.gates.find((g) => g.status === 'rejected' && g.at > asked.at);
+  if (rejected) return `${rejected.id} was rejected after ${asked.id} allowed it${again}`;
+  return ['delivering', 'blocked'].includes(state.status) ? null : `the status is ${state.status}, and ${asked.id} allows it only while the work is delivering or blocked`;
+}
 // A ticket owns its files from the moment work starts until it is accepted.
 // A dependency that was dropped will never be accepted: the plan must be changed around it.
 const orphans = (state) => state.tickets.filter((t) => !SETTLED.includes(t.status))
@@ -645,7 +661,7 @@ function close(state, gate, { approved, allows, limits, ...answer }) {
   }
   if (gate.kind === 'ship' && gate.asks && approved) {
     gate.allows = allows;
-    lines.push(`merge: ${allows.length ? 'covered by this approval, until a ticket is open again or another ship gate opens' : 'not covered by this approval'}`);
+    lines.push(`merge: ${allows.length ? 'covered by this approval. Run `xf can merge` right before it: a later answer, an open gate or an open ticket can take it back' : 'not covered by this approval, whatever the mandate lists, until a later ship or launch approval allows it'}`);
   }
   if (lines.length > 1 && gate.message) lines.push(`given with: ${gate.message}`);
   if (state.status === 'waiting-human' && !state.gates.some((g) => g.status === 'open')) {
@@ -1076,18 +1092,20 @@ const commands = {
     const action = oneOf(pos[0], MANDATE, 'action');
     const s = read(root, slug);
     const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
-    const ship = action === 'merge' ? shipped(s) : null;
-    const [open] = unsettled(s);
-    const byShip = ship?.allows?.length && !open;
-    const ask = 'ask for it at the ship gate (xf gate open ship --question "..." --allow merge)';
-    const how = action !== 'merge' ? null : ship?.allows?.length ? `${ship.id} allows it only once every ticket is settled (${open})` : ask;
-    // The human's latest word on the merge wins: this approval over an earlier mandate, a later mandate over it.
-    if (ship?.allows?.length === 0 && !(s.mandate.approvedAt > ship.at)) fail(`${ship.id} was approved without the merge: once they want it, ${ask}`);
-    if (!byShip && s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: ${how ?? 'open a launch gate for the human to answer (xf gate open launch --question "...")'}`);
-    if (!byShip && !s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: ${how ?? 'raise an outward gate (xf gate open outward --question "...")'}`);
+    const asked = action === 'merge' && s.gates.findLast((g) => g.kind === 'ship' && g.asks);
+    // The human's latest word decides: that gate, or a mandate they gave after it.
+    const byShip = asked && !(s.mandate.approvedAt > (asked.at ?? asked.opened));
+    if (byShip) {
+      const why = uncovered(s, asked);
+      if (why) fail(`merge is not allowed: ${why}`);
+    } else {
+      const how = action === 'merge' && `ask for it at the ship gate (${ASK_MERGE})`;
+      if (s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: ${how || 'open a launch gate for the human to answer (xf gate open launch --question "...")'}`);
+      if (!s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: ${how || 'raise an outward gate (xf gate open outward --question "...")'}`);
+    }
     if (away)
       fail(`${away.by} is ${away.until > now() ? `away and did not leave ${action}` : `not back, and what they left ended ${away.until}`}: ${action} waits for them. Once they are back: xf away end --slug ${away.slug}`);
-    say(`yes: the ${byShip ? 'ship approval' : 'mandate'} allows ${action}`);
+    say(`yes: the ${byShip ? `ship approval allows merge (${howSure(asked.checked)})` : `mandate allows ${action}`}`);
   },
 
   away({ root, slug, pos, opts }) {
