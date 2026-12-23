@@ -348,8 +348,8 @@ test('while the human is away an approver takes the work from launch to a ready 
   r.ok('ticket', 'set', 'T-1', 'in-progress');
   finish(r, 'T-1');
 
-  const ship = open(r, 'ship');
-  assert.match(r.no(...rule(r, talk, ship)), /only the human decides a gate of kind ship/);
+  const ship = open(r, 'ship', '--allow', 'merge');
+  assert.match(r.no(...rule(r, talk, ship, 'APPROVE', { allow: 'merge' })), /only the human decides a gate of kind ship/);
   assert.equal(guard(r), '', 'the turn ends there');
 
   leave(r, talk, 'commit', 'Two more weeks.');
@@ -357,6 +357,25 @@ test('while the human is away an approver takes the work from launch to a ready 
   patch(r, (s) => (s.mandate.until = s.aways[1].until = BEFORE));
   assert.match(r.no('can', 'commit'), /given by proxy and ended 2000.*open a launch gate for the human/);
   assert.match(r.no('away', 'ask', '--by', 'ajay', '--until', until(3), '--allow', 'commit'), /the mandate lacks commit/, 'an expired mandate allows nothing');
+});
+
+test('a merge the human allowed at the ship gate waits while they are away, and outlasts a mandate given by proxy', () => {
+  const { r, talk } = delivering('commit');
+  for (const id of ['T-1', 'T-2', 'T-3']) r.ok('ticket', 'set', id, 'dropped', '--note', 'x');
+  const ship = open(r, 'ship', '--allow', 'merge');
+  talk.adds(typed('Merge it. Then delete the branch.'));
+  assert.match(r.ok('gate', 'resolve', ship, '--approved', '--by', 'ajay', '--note', 'Merge it.', '--allow', 'merge'), /\nmerge: covered by this approval.*\ngiven with: Merge it\. Then delete the branch\.\n/);
+  patch(r, (s) => (s.mandate.until = BEFORE));
+  r.ok('can', 'merge');
+  assert.match(r.no('can', 'commit'), /given by proxy and ended 2000/);
+
+  patch(r, (s) => delete s.mandate.until);
+  leave(r, talk, 'commit');
+  assert.match(r.no('can', 'merge'), /ajay is away and did not leave merge/);
+  patch(r, (s) => (s.aways[0].until = BEFORE));
+  assert.match(r.no('can', 'merge'), /ajay is not back.*merge waits for them/);
+  back(r, talk);
+  r.ok('can', 'merge');
 });
 
 test('a ruling is the first two lines of a report by an xf-approver dispatched after the gate opened', () => {
