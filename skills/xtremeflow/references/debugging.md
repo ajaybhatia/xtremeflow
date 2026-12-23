@@ -27,15 +27,13 @@ Done when you can explain why it fails, and why nothing caught it.
 
 Steps 1 to 3 change nothing in the repository and need no state. Now triage (`SKILL.md`, Triage):
 
-- **Quick**, when the cause is one obvious line: fix it, run the reproduction before and after, and report both results. The rest of this file does not apply.
-- **Standard**, for most fixes: `xf init <slug> --title "..." --track standard`, one ticket whose first criterion is that the reproduction passes, and the failing end recorded at once. `xf-run` works while the state is still `shaping`:
+- **Quick**, when the fix stays within a function or two at normal risk: run the reproduction before and after, and report both results. Where Quick asks for a test, the reproduction becomes it. The rest of this file does not apply.
+- **Standard**, when the fix is larger or the risk is high: usually one ticket, by `references/one-ticket.md`. Its first criterion is that the reproduction passes, and its approach is the root cause and the fix. Record the failing end before you open the Launch gate; `xf-run` works while the state is still `shaping`:
 
   ```text
-  xf ticket add T-01 --title "..." --type build --files "<globs>"
   xf-run --ticket T-01 --label repro -- <command>     fails, before the fix
   ```
 
-  Then the Launch gate. The plan is a few lines: the root cause, the fix, the reproduction.
 - **Full**, when the root cause is a design problem: say so, and shape it as a Full-track initiative.
 
 ## 5. Fix, inside the loop

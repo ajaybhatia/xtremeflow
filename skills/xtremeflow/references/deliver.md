@@ -1,6 +1,8 @@
 # Deliver: the autonomous loop
 
-The Launch gate is approved and the state says `delivering`. From here to the Ship gate you work without asking. Every outward action is checked against the mandate first: `xf can <action>`. A no is answered by an `outward` gate, whose approval covers that one action (`references/gates.md`, The mandate). While the human is away, `references/away.md` says who answers a gate.
+A Standard plan with one ticket runs by `references/one-ticket.md`, which sends you here where it needs to.
+
+The Launch gate is approved and the state says `delivering`. From here to the Ship gate you work without asking. Every outward action is checked against the mandate first: `xf can <action>`. A no is answered by an `outward` gate, whose approval covers that one action (`references/gates.md`, The mandate); for the merge of the initiative, by the Ship gate. While the human is away, `references/away.md` says who answers a gate.
 
 ## Before the first pass
 

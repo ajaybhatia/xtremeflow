@@ -28,7 +28,7 @@ Use the first of these that the host offers. `references/hosts.md` has the speci
 
 A worker starts with nothing but its contract. Fill `assets/templates/task-contract.md` completely:
 
-- **Ticket**: id, title, tracker reference, and the acceptance criteria in full. A link is not enough.
+- **Ticket**: id, title, tracker reference, and the acceptance criteria in full. A link is not enough; the path of `tickets/<id>.md` is, when the worker shares this checkout.
 - **Context**: the paragraphs of the PRD and design that bear on this ticket, the decisions already made, and the code to read first. Enough to build without re-deriving the design, and nothing more.
 - **Workspace**: the worktree path, the branch, the base commit and the commit to start from. Some hosts start a worktree from the default branch on a branch of their own naming, so the contract tells the worker how to get onto the ticket branch. For a fix cycle, dispatch into the ticket's existing worktree where the host allows it.
 - **Files**: what the worker may change. Everything else is read-only.
