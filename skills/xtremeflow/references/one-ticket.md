@@ -6,11 +6,11 @@ Write commands out in full: hosts refuse shell variables, `$(...)` and `&&`. Wri
 
 ## 1. Plan
 
-Write `.xtremeflow/brief.md` from `assets/templates/brief.md` if there is none, and `.xtremeflow/<slug>/tickets/T-01.md` from `assets/templates/ticket.md`. No `launch.md`, PRD or design file. On high risk the ticket also says what breaks and for whom, how it is rolled back, and, when it touches an entry point or a privilege, the abuse cases (`references/security.md`, Threat model).
+Write `.xtremeflow/brief.md` from `assets/templates/brief.md` if there is none, and `.xtremeflow/<slug>/tickets/T-01.md` from `assets/templates/ticket.md`. No `launch.md`, PRD or design file: Before the first deployment (`references/operations.md`) goes in `report.md`. On high risk the ticket also says what breaks and for whom, how it is rolled back, and, when it touches an entry point or a privilege, the abuse cases (`references/security.md`, Threat model).
 
 ```text
 xf init <slug> --title "..." --track standard --risk <risk>
-  + ticket add T-01 --title "..." --type <type> --risk <risk> --files "<globs>"
+  + ticket add T-01 --title "..." --type <type> --risk <risk> --files "<globs>" --model <model> --effort <effort>
   + check
   + gate open launch --question "Approve the plan and the mandate?" --recommend "..." --allow commit
 ```
@@ -23,7 +23,7 @@ Anything but a plain yes: `references/gates.md`, Raising a gate. After a yes:
 
 ```text
 git status --porcelain     must print nothing
-git merge-base <base> HEAD     prints <sha>
+git merge-base <base> HEAD     prints <sha>, the full commit id
 <each verify command, directly: the baseline>
 
 xf gate resolve <id> --approved --by <name> --allow <the actions they approved> --note "<their words>"
@@ -33,23 +33,23 @@ xf gate resolve <id> --approved --by <name> --allow <the actions they approved> 
 git switch -c xf/<slug>
 ```
 
-Edits of your own from a Quick start: commit them on the new branch, where the worker starts, and run the baseline in a temporary worktree of `<base>`. `<sha>` stays the commit before them: they are reviewed too. Any other dirty tree, a red baseline or `tracker-write` in the mandate: `references/deliver.md`, Before the first pass. A mandate without `commit`: `references/gates.md`, The mandate.
+Edits of your own from a Quick start: commit them on the new branch, where the worker starts, and run the baseline in a temporary worktree of `<base>`. `<sha>` stays the commit before them: they are reviewed too. Any other dirty tree, a red baseline or `tracker-write` in the mandate: `references/deliver.md`, Before the first pass. In a worktree, every `xf-run` before the merge takes `--cwd <worktree>`: without it the check tests the human's checkout. There `git worktree remove <worktree>` comes before `git branch -d` (ignored files: `references/deliver.md`, Accept). A mandate without `commit`: `references/gates.md`, The mandate.
 
-Dispatch the role for the ticket's type (`references/orchestration.md`, Roles), `xf-implementer` for `build`, with a filled `assets/templates/task-contract.md`. Its Ticket section may be the path of `T-01.md`. High risk moves every role up one model tier (`references/models.md`).
+Dispatch the role for the ticket's type (`references/orchestration.md`, Roles), `xf-implementer` for `build`, with a filled `assets/templates/task-contract.md`. Its Ticket section may be the path of `T-01.md`. Pass model and effort by `references/models.md`, Rules.
 
 ## 3. Prove
 
 ```text
 xf ticket set T-01 in-review
 git diff <base>...xf/<slug>
-xf-run --ticket T-01 --label <check> -- <command>     for every check
+xf-run --ticket T-01 --label <check> [--cwd <worktree>] -- <command>     for every check
 
 xf evidence show --ticket T-01
 ```
 
 The diff stays inside the ticket's files and criteria. On high risk `xf-qa` goes first, its tests committed and recorded with `xf-run`. Then dispatch `xf-reviewer`, on high risk with `xf-security` beside it. They get the ticket, both commits and the evidence table, not the author's report. Another type of ticket: `references/deliver.md`, Review, and `references/verification.md`.
 
-BLOCKED, a red check, a finding, an improvement worth making: `references/deliver.md`, Verify and Decide.
+BLOCKED, a red check, a finding, an improvement worth making: `references/deliver.md`, Verify and Decide. A disk that is full: `references/orchestration.md`, Disk space.
 
 ## 4. Close
 
@@ -71,6 +71,8 @@ xf-run --ticket T-01 --label <check> -- <command>     again, on the merged head
 git branch -d xf/<slug>
 xf set-status done
 ```
+
+A checkout that is not clean would put their edits into the last check. Merge and check in a worktree (`git worktree add <dir> <base>`), with `--cwd <dir>` on the check. The branch stays until they switch. Git refuses the worktree while the checkout is on `<base>`: leave the merge to them.
 
 When their words do not allow the merge, pass `--allow none`. Then, or when they merge or reject: `SKILL.md`, section 6. After a merged squash, `git branch` needs `-D`. A red check after the merge: `references/deliver.md`, Stop the line.
 

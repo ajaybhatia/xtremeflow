@@ -69,7 +69,7 @@ flowchart LR
 
 **The ship gate** is the second approval, before the merge. You see the evidence and what was not verified, and your answer also says whether the agent may merge. Work with a plan always passes both gates, even when it is a single ticket. Only the smallest changes, which are left uncommitted for you, have neither.
 
-**The deliver loop** then runs on its own. For each ticket: an implementer builds it on a work branch (its own when tickets run in parallel), the orchestrator reads the diff and records every check, a reviewer who did not write the code reviews it, findings go back for a fix, and the ticket is accepted only on passing evidence. Tickets that touch different files run in parallel.
+**The deliver loop** then runs on its own. For each ticket: an implementer builds it on a work branch (its own when tickets run in parallel), the orchestrator reads the diff and records every check, a reviewer who did not write the code reviews it, findings go back for a fix, and the ticket is accepted only on passing evidence. Tickets that touch different files run in parallel. In a plan with several tickets, on an agent where one subagent can start another, each ticket gets a lead: a separate agent that takes it through the build, the checks and the reviews and brings back a short report. The orchestrator still reads the diff and accepts the ticket itself.
 
 **Gates** are where it stops and asks. There are ten kinds, and each one is a decision that belongs to a person:
 
@@ -103,7 +103,7 @@ This puts the skill in `.agents/skills/xtremeflow`, where Antigravity, Codex and
 
 If your Claude Code does not know `--marketplace`, use two steps: `/plugin marketplace add ajaybhatia/xtremeflow`, then `/plugin install xtremeflow@xtremeflow`.
 
-The plugin brings the skill, the six role agents and the hooks.
+The plugin brings the skill, the seven role agents and the hooks.
 
 ### Activate it in a project
 
@@ -189,7 +189,7 @@ When it asks for your approval, type the answer in the chat. A choice you click 
 | Finished, but do not merge | "Approved, but don't merge. I'll do that myself." |
 | Stop | "Stop here. We'll go on tomorrow." |
 
-A small request stays small. stays small. This is a real run in a test project, from the one-line prompt "The add function in math.js should be called sum. Rename it." The agent loaded the skill by itself, chose the Quick track, and answered:
+A small request stays small. This is a real run in a test project, from the one-line prompt "The add function in math.js should be called sum. Rename it." The agent loaded the skill by itself, chose the Quick track, and answered:
 
 > I renamed `add` to `sum` in `math.js` and updated the import and calls in `app.js` and `math.test.js`. `npm test` passes (1 of 1), and no references to `add` remain in those three files. I didn't run `app.js` itself, and nothing is committed.
 
@@ -259,7 +259,7 @@ The bar the code is held to is in [`references/craft.md`](skills/xtremeflow/refe
 
 **Trackers:** GitHub and Azure DevOps commands were checked against the installed CLIs. GitLab, Jira, Bitbucket and Linear are written from their documentation. With no tracker, tickets are kept as files and the evidence goes into the pull request.
 
-**Models:** roles ask for a tier, not a model: fast for docs and searching, workhorse for building, strong for review and security, frontier for orchestrating hard work. [`references/models.md`](skills/xtremeflow/references/models.md) maps the tiers to current models on each agent. A ticket that fails review twice is retried on a stronger model.
+**Models:** roles ask for a tier, not a model: fast for docs and searching, workhorse for building, strong for review and security, frontier for orchestrating hard work. [`references/models.md`](skills/xtremeflow/references/models.md) maps the tiers to current models on each agent. Each ticket carries the model, effort and owner you approve with the plan. If your team has a highest model or effort, say so: the agent keeps it in `.xtremeflow/brief.md` and stays within it. A ticket that fails review twice is retried on a stronger model, within that limit.
 
 ## The `xf` tool
 
@@ -291,13 +291,17 @@ It shows each question that waits, and you type the answer. Enter skips one. It 
 
 The checks themselves run through a second script, `xf-run`, which stays under your agent's normal permission prompts.
 
+A third, `xf-ticket`, starts and finishes a ticket: branch, worktree, state, and on GitHub the assignee, the labels and the evidence comment. For several people it can claim tickets as `claim/` branches on your remote. It runs only git and `gh`, but it does change branches and write on GitHub, so allowing it is a bigger step than allowing `xf`.
+
+On Claude Code, `xf usage` estimates the tokens each role and ticket took. Between tickets the agent may tell you that it is a good moment to clear the session. That is safe until it starts the next ticket: a new session goes on from the saved state. It does not wait for you to do it.
+
 ## What it adds to your repository
 
 - `.xtremeflow/`: the plan, the state and the run logs. It is git-ignored. If a repository you cloned comes with one committed, `xf` refuses to use it, because the approvals in it are not yours.
 - A marked block in `AGENTS.md`, and bridges in `CLAUDE.md` and `GEMINI.md`, if you ran the activation.
 - Role agents and hooks for the agents you named with `--host`.
 
-Besides the skill folder itself, nothing else. The scripts have no dependencies, make no network calls and send no telemetry. The agent uses your own git and tracker CLI.
+Besides the skill folder itself, nothing else. The scripts have no dependencies and send no telemetry. Only `xf-ticket` reaches the network, through your own `git` and `gh`. The agent uses your own git and tracker CLI.
 
 ## Changing how it behaves
 
@@ -311,6 +315,8 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies,
 - The skill is instructions, and a model can fail to follow instructions. `xf` and the hooks catch a good part of that, but they are not a sandbox. Keep branch protection and required reviews on.
 - Going away is new. It is tested against the format of recorded Claude Code sessions, but it has not been through a long unattended run.
 - Checked approvals and away mode on Antigravity, and away mode on Codex, are built and tested, and not yet run live. On Claude Code and OpenCode one small unattended run each has been done.
+- The ticket lead has not been run live as part of a delivery, and what it does to the cost has not been measured.
+- Two real people have not yet delivered one plan together, and claims have not been tried on a hosted remote.
 - Codex support and four of the trackers were written from documentation and have not been run.
 - It has not been run on Windows.
 - Several agents working on a feature use more tokens than one. Triage keeps small work small, and the fast tier is used wherever it is enough.
@@ -320,11 +326,12 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies,
 ```text
 skills/xtremeflow/
   SKILL.md               the core every agent loads
-  references/            nineteen guides, loaded when needed
-  roles/                 implementer, QA, E2E, reviewer, security reviewer, approver
+  references/            twenty guides, loaded when needed
+  roles/                 implementer, QA, E2E, reviewer, security reviewer, ticket lead, approver
   assets/                templates, the activation block, model mappings
   scripts/xf.mjs         the state machine
   scripts/xf-run.mjs     runs a check and records it
+  scripts/xf-ticket.mjs  starts and finishes a ticket with git and gh
   scripts/activate.mjs   wires the skill into a repository
 .claude-plugin/, hooks/  the Claude Code plugin
 scripts/validate.mjs     checks the skill and that the docs match the tool

@@ -7,10 +7,11 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const XF = fileURLToPath(new URL('../skills/xtremeflow/scripts/xf.mjs', import.meta.url));
 export const XF_RUN = fileURLToPath(new URL('../skills/xtremeflow/scripts/xf-run.mjs', import.meta.url));
+export const XF_TICKET = fileURLToPath(new URL('../skills/xtremeflow/scripts/xf-ticket.mjs', import.meta.url));
 export const NODE = process.execPath;
 
 // The tests start on a host without a conversation, whatever runs them; session() turns it into Claude Code.
@@ -39,6 +40,63 @@ export function repo() {
   return { dir, xf, run, ok, no, state };
 }
 
+// Real git, for what depends on commits. gitted() turns a throwaway repository into one that git knows.
+export const git = (cwd, ...args) => {
+  const out = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@x.test', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+  assert.equal(out.status, 0, `git ${args.join(' ')}: ${out.stderr}`);
+  return out.stdout.trim();
+};
+export function gitted(r, format = 'sha1') {
+  fs.rmdirSync(path.join(r.dir, '.git'));
+  git(r.dir, 'init', '-q', `--object-format=${format}`);
+  return r;
+}
+
+// GitHub as xf-ticket sees it through gh. A JSON file holds the issues, and logs each call and its input.
+// `refuses` names calls that fail; `cuts` those that fail after they did their work. At a call that `withdraws`
+// names, the mandate in its state file loses all it allows; at one that `writes` names, a file appears. A pull
+// request is its state, or an object with more.
+export function fakeGh(file, args, input) {
+  const hub = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const line = args.join(' ');
+  const [noun, verb, name] = args;
+  const issue = hub.issues[name];
+  const pulls = (number) => ({ baseRefName: 'main', repo: 'shop', ...(typeof hub.prs[number] === 'string' ? { state: hub.prs[number] } : hub.prs[number]) });
+  const given = (option) => args.flatMap((arg, i) => (args[i - 1] === option ? [arg] : []));
+  const named = (names) => names.map((name) => ({ name }));
+  const calls = {
+    'api user': () => hub.me,
+    'issue view': () => JSON.stringify({
+      title: 'HOSTILE title', state: issue.state ?? 'OPEN', assignees: issue.assignees.map((login) => ({ login, name: 'HOSTILE name' })), labels: named(issue.labels),
+      comments: issue.comments, closedByPullRequestsReferences: issue.prs.map((number) => ({ number, repository: { name: pulls(number).repo, owner: { login: 'acme' } } })),
+    }),
+    'issue list': () => JSON.stringify(Object.entries(hub.issues).filter(([, { labels }]) => labels.includes(given('--label')[0]))
+      .map(([number, { assignees }]) => ({ number: Number(number), assignees: assignees.map((login) => ({ login })) }))),
+    'issue edit': () => {
+      issue.assignees.push(...given('--add-assignee').map(() => hub.me));
+      for (const label of given('--add-label')) issue.labels.push(hub.labels.includes(label) ? label : assert.fail(`no label ${label}`));
+    },
+    'issue comment': () => {
+      issue.comments.push({ viewerDidAuthor: true, body: input, url: `${hub.site ?? 'https://github.com'}/acme/shop/issues/${name}#issuecomment-${issue.comments.length + 1}` });
+      return issue.comments.at(-1).url;
+    },
+    'label list': () => JSON.stringify(named(hub.labels)),
+    'label create': () => void hub.labels.push(hub.labels.includes(name) ? assert.fail(`label ${name} exists`) : name),
+    'pr view': () => JSON.stringify(pulls(name)),
+  };
+  hub.calls.push(line);
+  const matches = (some) => some && line.includes(some);
+  if (matches(hub.withdraws?.at)) {
+    const state = JSON.parse(fs.readFileSync(hub.withdraws.file, 'utf8'));
+    state.mandate.allows = [];
+    fs.writeFileSync(hub.withdraws.file, JSON.stringify(state));
+  }
+  if (matches(hub.writes?.at)) fs.writeFileSync(hub.writes.file, '');
+  const stdout = matches(hub.refuses) || (noun === 'issue' && verb !== 'list' && !issue) ? null : calls[`${noun} ${verb}`]() ?? '';
+  fs.writeFileSync(file, JSON.stringify(hub));
+  return stdout === null || matches(hub.cuts) ? { status: 1, stdout: '', stderr: 'HTTP 503\u001b[2J\n' } : { status: 0, stdout: `${stdout}\n`, stderr: '' };
+}
+
 export const stateFile = (r, slug = 'demo') => path.join(r.dir, '.xtremeflow', slug, 'state.json');
 export const patch = (r, change) => {
   const state = r.state();
@@ -46,16 +104,20 @@ export const patch = (r, change) => {
   fs.writeFileSync(stateFile(r), JSON.stringify(state));
 };
 
+// What every ticket needs before the launch.
+export const SIZED = ['--model', 'sonnet', '--effort', 'medium'];
+
 // An initiative with three tickets (T-2 and T-3 depend on T-1) that has passed the launch gate.
 // It does so on a host without a conversation: a test that needs one calls session() afterwards.
 export function launched(allow = 'commit,push') {
   delete process.env.CLAUDECODE;
   const r = repo();
-  r.ok('init', 'demo', '--title', 'Demo');
-  r.ok('ticket', 'add', 'T-1', '--title', 'API', '--files', 'src/api/**');
-  r.ok('ticket', 'add', 'T-2', '--title', 'UI', '--deps', 'T-1', '--files', 'src/ui/**');
-  r.ok('ticket', 'add', 'T-3', '--title', 'E2E', '--type', 'e2e', '--deps', 'T-1', '--files', 'e2e/**');
-  r.ok('gate', 'open', 'launch', '--question', 'Approve plan and mandate?');
+  // One process for the whole plan: most tests begin here.
+  r.ok('init', 'demo', '--title', 'Demo',
+    '+', 'ticket', 'add', 'T-1', '--title', 'API', ...SIZED, '--files', 'src/api/**',
+    '+', 'ticket', 'add', 'T-2', '--title', 'UI', ...SIZED, '--deps', 'T-1', '--files', 'src/ui/**',
+    '+', 'ticket', 'add', 'T-3', '--title', 'E2E', ...SIZED, '--type', 'e2e', '--deps', 'T-1', '--files', 'e2e/**',
+    '+', 'gate', 'open', 'launch', '--question', 'Approve plan and mandate?');
   r.ok('gate', 'resolve', 'G-01', '--approved', '--by', 'maintainer', '--note', 'yes', '--allow', allow);
   return r;
 }
@@ -66,14 +128,72 @@ export const approve = (r, id, by = 'xf-reviewer') => r.ok('review', id, 'approv
 export function finish(r, id) {
   r.ok('ticket', 'set', id, 'in-review');
   pass(r, id);
-  approve(r, id);
-  r.ok('ticket', 'set', id, 'accepted');
+  r.ok('review', id, 'approve', '--by', 'xf-reviewer', '--note', 'no findings', '+', 'ticket', 'set', id, 'accepted');
 }
 export function accept(r, id) {
   r.ok('ticket', 'set', id, 'in-progress');
   finish(r, id);
 }
 export const guard = (r, input = {}, args = [], env = {}) => r.xf(['guard', ...args], { input: JSON.stringify({ cwd: r.dir, ...input }), env: { ...process.env, ...env } }).stdout;
+
+// What the tests of xf-ticket share.
+export const WORK = 'xf/demo/integration';
+export const BRANCH = 'xf/demo/T-1';
+
+// Three tickets after the launch, T-1 with issue #12, in a repository on its integration branch.
+export function shop({ allow = 'commit,tracker-write', model = 'integration', tracker = 'github:acme/shop' } = {}) {
+  const r = gitted(launched(allow));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'xf-hub-'));
+  const file = path.join(home, 'hub.json');
+  const script = path.join(home, 'xf-ticket.mjs');
+  fs.writeFileSync(file, JSON.stringify({ me: 'me', labels: ['bug'], issues: { 12: { assignees: [], labels: ['bug'], comments: [], prs: [] } }, prs: {}, calls: [] }));
+  fs.writeFileSync(script, `import { cli } from ${JSON.stringify(pathToFileURL(XF_TICKET).href)};\nimport { fakeGh } from ${JSON.stringify(import.meta.url)};\ncli(process.argv.slice(2), { gh: (args, { input }) => fakeGh(${JSON.stringify(file)}, args, input) });\n`);
+  const run = (args, cwd = r.dir) => spawnSync(NODE, [script, ...args], { cwd, encoding: 'utf8' });
+  const does = (...args) => {
+    const out = run(args);
+    assert.equal(out.status, 0, `${args.join(' ')}\n${out.stderr}`);
+    return out.stdout;
+  };
+  const stops = (why, ...args) => {
+    const out = run(args);
+    assert.equal(out.status, 1, `${args.join(' ')}\n${out.stdout}${out.stderr}`);
+    assert.match(out.stderr, why, args.join(' '));
+    assert.match(out.stderr, /^xf-ticket: /);
+    return out.stdout + out.stderr;
+  };
+  const hub = (change) => {
+    const now = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (change) {
+      change(now, now.issues[12]);
+      fs.writeFileSync(file, JSON.stringify(now));
+    }
+    return now;
+  };
+  const writes = () => hub().calls.filter((line) => /^(issue (?!view|list)|label (?!list)|pr (?!view))/.test(line));
+  const commit = (cwd, name, text) => {
+    fs.writeFileSync(path.join(cwd, name), text);
+    git(cwd, 'add', '-A');
+    git(cwd, 'commit', '-qm', name);
+  };
+  commit(r.dir, 'readme.txt', 'shop');
+  git(r.dir, 'branch', '-M', 'main');
+  if (model !== 'trunk') git(r.dir, 'checkout', '-qb', WORK);
+  r.ok('set', '--branch-model', model, '--base', 'main', '--integration', WORK, '--tracker', tracker, '+', 'ticket', 'edit', 'T-1', '--ref', '#12');
+  const dir = path.join(r.dir, '.xtremeflow', 'worktrees', 'demo-T-1');
+  const ticket = () => r.state().tickets[0];
+  const branches = () => git(r.dir, 'branch', '--format=%(refname:short)').split('\n');
+  const check = (label = 'unit') => assert.equal(r.run('--ticket', 'T-1', '--label', label, '--', NODE, '-e', '0').status, 0);
+  // Started, built, in review, approved, merged, and checked where it was merged.
+  const built = ({ merge = true, checks = true } = {}) => {
+    does('start', 'T-1');
+    commit(dir, 'api.txt', 'api');
+    r.ok('ticket', 'set', 'T-1', 'in-review');
+    approve(r, 'T-1');
+    if (merge) git(r.dir, 'merge', '-q', '--no-ff', '-m', 'T-1', BRANCH);
+    if (checks) check();
+  };
+  return { r, dir, script, run, does, stops, hub, writes, commit, ticket, branches, check, built };
+}
 
 export const BEFORE = '2000-01-01T00:00:00.000Z';
 // Entries are written now, as in a real session, and each has a time of its own.

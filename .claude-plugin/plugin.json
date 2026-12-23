@@ -1,7 +1,7 @@
 {
   "name": "xtremeflow",
   "displayName": "XtremeFlow",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Engineering harness for coding agents. Shape the work with the human, then deliver it in an autonomous orchestrator loop: role agents, human approval gates, recorded evidence, and tickets and pull requests kept in your tracker.",
   "author": {
     "name": "Ajay Bhatia",
@@ -24,6 +24,7 @@
     "./skills/xtremeflow/roles/xf-approver.md",
     "./skills/xtremeflow/roles/xf-e2e.md",
     "./skills/xtremeflow/roles/xf-implementer.md",
+    "./skills/xtremeflow/roles/xf-lead.md",
     "./skills/xtremeflow/roles/xf-qa.md",
     "./skills/xtremeflow/roles/xf-reviewer.md",
     "./skills/xtremeflow/roles/xf-security.md"

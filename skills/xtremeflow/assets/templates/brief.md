@@ -12,6 +12,7 @@ Written by XtremeFlow on <date>. Correct a line the moment it turns out to be wr
 - Integration tests: `<command>`
 - E2E tests: `<command>`
 - Build: `<command>`
+- What checks leave behind: <only where one builds containers or leaves large files, otherwise delete this line: what it is, the command that removes only that, and the command that shows free space (`references/orchestration.md`, Disk space)>
 
 ## Where work lives
 
@@ -19,6 +20,10 @@ Written by XtremeFlow on <date>. Correct a line the moment it turns out to be wr
 - Code host: <kind>. Default branch: `<branch>`. Work lands on: `<branch>`
 - Branch naming: <convention>. Commit style: <convention>
 - CI: <where it runs, and the required checks>
+
+## Team limits
+
+- Highest model and effort allowed: <`<model>` at `<effort>`; "none" unless the team has stated one: do not ask for it>
 
 ## Conventions a worker would miss
 

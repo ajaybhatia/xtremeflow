@@ -50,6 +50,7 @@ Slop is what a careful reviewer cuts on sight: text that costs the reader attent
 | A test that asserts a mock was called | Assert the behaviour the caller sees |
 | A test that mirrors the implementation line by line | Test the outcome through the public interface |
 | A test that cannot fail, or a snapshot of a large object nobody reads | An assertion on the values that matter |
+| An exact list that a later ticket will add to: every table, every route | Assert the rule each entry must obey |
 | Near-identical tests | One table of cases |
 | A sleep, a shared mutable fixture, a dependency on test order | Wait on a condition, build fresh state |
 

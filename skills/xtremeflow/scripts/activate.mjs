@@ -185,12 +185,15 @@ function roles() {
   return fs.readdirSync(dir).filter((file) => file.endsWith('.md')).sort().map((file) => {
     const [, head, body] = fs.readFileSync(path.join(dir, file), 'utf8').replace(/\r\n/g, '\n').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
     const meta = Object.fromEntries(head.split('\n').map((line) => [line.slice(0, line.indexOf(':')).trim(), line.slice(line.indexOf(':') + 1).trim()]));
-    return { ...meta, file, head, body: body.trim(), readOnly: Boolean(meta.tools) && !/\b(Edit|Write)\b/.test(meta.tools) };
+    return { ...meta, file, head, body: body.trim(), readOnly: Boolean(meta.tools) && !/\b(Edit|Write)\b/.test(meta.tools), dispatches: /\bAgent\b/.test(meta.tools ?? '') };
   });
 }
 
 const origin = (role) => `${GENERATED} from roles/${role.file}. Edit the role there, then run activate again.`;
 const markdown = (fields, role) => `---\n${fields.join('\n')}\n---\n\n<!-- ${origin(role)} -->\n\n${role.body}\n`;
+
+// One entry of the permissions in an OpenCode agent file.
+const rule = (action, resource, effect) => [`  - action: ${action}`, `    resource: "${resource}"`, `    effect: ${effect}`];
 
 const agentFile = {
   claude: (role) => [`${role.name}.md`, markdown([role.head], role)],
@@ -201,7 +204,7 @@ const agentFile = {
         `name: ${role.name}`,
         `description: ${JSON.stringify(role.description)}`,
         'tools:',
-        ...HOSTS.antigravity.tools[role.readOnly ? 'readOnly' : 'write'].map((tool) => `  - ${tool}`),
+        ...[...HOSTS.antigravity.tools[role.readOnly ? 'readOnly' : 'write'], ...(role.dispatches ? HOSTS.antigravity.tools.dispatch : [])].map((tool) => `  - ${tool}`),
         `model: ${HOSTS.antigravity.model[role.model]}`,
       ],
       role,
@@ -225,7 +228,11 @@ const agentFile = {
       [
         `description: ${JSON.stringify(role.description)}`,
         'mode: subagent',
-        ...(role.readOnly ? ['permissions:', '  - action: edit', '    resource: "*"', '    effect: deny'] : []),
+        'permissions:',
+        ...(role.readOnly ? rule('edit', '*', 'deny') : []),
+        // Of the rules that match, the last one counts, and without one every agent may dispatch.
+        ...rule('subagent', '*', role.dispatches ? 'allow' : 'deny'),
+        ...(role.dispatches ? rule('subagent', 'xf-approver', 'deny') : []),
       ],
       role,
     ),
