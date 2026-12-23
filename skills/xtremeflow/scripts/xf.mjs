@@ -645,7 +645,7 @@ function close(state, gate, { approved, allows, limits, ...answer }) {
   }
   if (gate.kind === 'ship' && gate.asks && approved) {
     gate.allows = allows;
-    lines.push(`merge: ${allows.length ? 'covered by this approval, until a ticket goes back to work or another ship gate opens' : 'not covered by this approval'}`);
+    lines.push(`merge: ${allows.length ? 'covered by this approval, until a ticket is open again or another ship gate opens' : 'not covered by this approval'}`);
   }
   if (lines.length > 1 && gate.message) lines.push(`given with: ${gate.message}`);
   if (state.status === 'waiting-human' && !state.gates.some((g) => g.status === 'open')) {
@@ -1076,8 +1076,13 @@ const commands = {
     const action = oneOf(pos[0], MANDATE, 'action');
     const s = read(root, slug);
     const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
-    const byShip = shipped(s)?.allows?.includes(action);
-    const how = action === 'merge' ? 'ask for it at the ship gate (xf gate open ship --question "..." --allow merge)' : null;
+    const ship = action === 'merge' ? shipped(s) : null;
+    const [open] = unsettled(s);
+    const byShip = ship?.allows?.length && !open;
+    const ask = 'ask for it at the ship gate (xf gate open ship --question "..." --allow merge)';
+    const how = action !== 'merge' ? null : ship?.allows?.length ? `${ship.id} allows it only once every ticket is settled (${open})` : ask;
+    // The human's latest word on the merge wins: this approval over an earlier mandate, a later mandate over it.
+    if (ship?.allows?.length === 0 && !(s.mandate.approvedAt > ship.at)) fail(`${ship.id} was approved without the merge: once they want it, ${ask}`);
     if (!byShip && s.mandate.until <= now()) fail(`the mandate was given by proxy and ended ${s.mandate.until}: ${how ?? 'open a launch gate for the human to answer (xf gate open launch --question "...")'}`);
     if (!byShip && !s.mandate.allows.includes(action)) fail(`the mandate does not allow ${action}: ${how ?? 'raise an outward gate (xf gate open outward --question "...")'}`);
     if (away)
