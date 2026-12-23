@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **A ticket can have its own lead.** In a plan with several tickets, a new role agent, `xf-lead`, takes one ticket through the build, the checks and the reviews in a context of its own and returns a short report. The orchestrator still reads the diff, accepts and merges, and gates still go to you. It is used where one subagent can start another: Claude Code, and by their documentation Antigravity and OpenCode. If you use role agents that the activation wrote, run it again with `--host` to get the new one.
+- **`xf-ticket start` and `finish` take a ticket through its first and last steps in one command**: branch, worktree, state, and on GitHub the assignee, the `model:` and `effort:` labels and the evidence comment. `xf-ticket sync` marks tickets that somebody else holds on GitHub. Known limit: `finish` compares files, so it cannot tell that a conflict was settled wrongly.
+- **Each ticket carries a model, an effort and an owner**, and you approve them with the plan. `xf` refuses the launch while one is missing. State the highest model and effort your team allows, and every role stays within it.
+- **A finding of `xf-qa` can be cleared by a test run**: the tests that failed must pass, unchanged, on the fix. Otherwise it looks again.
+- **`xf usage`** estimates the tokens by role and ticket, on Claude Code.
+- **The agent tells you when a session can be cleared**: after an accepted ticket, when nothing is in flight, `xf next` prints a line that says so. First it leaves notes for the tickets that depend on the finished one. It does not wait for you.
+- **The agent researches the established practice before it decides a design**, and lists what must be done before a first deployment: as tickets of their own, or as owed in the completion report.
+- **A test case document for testers and sign-off**: every criterion with its steps, its tests and its latest result. It is planned only when somebody outside the team tests or signs off. The skill also says how to build the check that compares it with the test results in your repository.
+- **Browser tests** run with reduced motion, and a new one is repeated before it is accepted. A screen that changes data owes tests for focus, a lost answer, stale messages and long names.
+- **Checks that start containers clean up after themselves**, and the agent never runs a general prune. A check that failed because the disk was full is run again and is no fix cycle.
+- None of this has been measured yet: whether it lowers the cost of a delivery is not known.
+
 ## 1.3.0 - 2026-12-23
 
 - **`xf` runs several commands in one call**, with a `+` between them: `xf check + next`. The first failure stops the rest and is named. A gate is resolved only by the first command of a chain. An option whose whole value is a plus sign is now written `--note=+`.

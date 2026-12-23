@@ -123,6 +123,6 @@ When the human asks for a review of a pull request, a branch or a diff, run the 
 
 - A report that does not say what was read and which checks were rerun goes back.
 - An approval with no findings and no improvements on a non-trivial diff gets a second reviewer or a second look from you.
-- Record the verdict as given: `xf review <id> approve|changes --by "<reviewer, model>" --note "<findings>"`.
+- Record the verdict as given: `xf review <id> approve|changes --by "<reviewer, model>" --note "<findings>"`. A finding of `xf-qa` goes in with its tests, so that a run can clear it (`references/deliver.md`, Review).
 - Put what only a deployment can settle on its list (`references/operations.md`, Before the first deployment).
 - Rule on every item (`references/deliver.md`, Decide). The default for an improvement that removes code is to apply it.

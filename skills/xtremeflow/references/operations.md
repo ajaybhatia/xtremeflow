@@ -30,6 +30,20 @@ The evidence is the pipeline run on the branch, linked.
 - Stateful resources have backups, and a restore has been tested.
 - A change that adds real cost is a `spend` gate, with the estimate.
 
+## Checks that start containers
+
+- Give each worktree its own Compose project: `-p <name>` on every call, never without it, and with the same `-f`, `--profile` and `--env-file` as the check. The name is `<slug>-<ticket>` in lower case; Compose refuses capitals.
+- `-p` does not separate a volume with a fixed `name:`, an external one, or a bind mount that holds data and lies outside the worktree made for this work: the check would run on the developer's data, and `--volumes` can delete it. So look before the first start:
+
+  ```text
+  docker compose -p <name> config --volumes
+  docker compose -p <name> config | grep -E '^( {4}(name|external)| {6}(- type|device)| {8}source):'     the whole output would show secrets
+  ```
+
+  A volume whose name does not begin with `<name>_`, or that has a `device:`, is fixed. Where you find one of the three, do not run the check on it and do not use `--volumes`: override the name for the check, or ask. Single-quote a value in `.env` that contains a `$`: Compose prints part of it in a warning.
+- A check removes what it created, also when it fails: `docker compose -p <name> down --volumes --rmi local`. `--volumes` deletes data: use it only on a project the check itself created.
+- The build cache outlives this. Suggest a size limit for it to the human, once: it is a setting of their Docker (`builder.gc.defaultKeepStorage`).
+
 ## Observability
 
 A new service or a new failure mode ships with the means to see it, using what the repository already has. Where it has no logging, metrics or alerting to extend, report that: adding one is a new pattern, and the orchestrator's call. What to aim for:

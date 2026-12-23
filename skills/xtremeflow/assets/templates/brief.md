@@ -12,6 +12,7 @@ Written by XtremeFlow on <date>. Correct a line the moment it turns out to be wr
 - Integration tests: `<command>`
 - E2E tests: `<command>`
 - Build: `<command>`
+- What checks leave behind: <only where one builds containers or leaves large files, otherwise delete this line: what it is, the command that removes only that, and the command that shows free space (`references/orchestration.md`, Disk space)>
 
 ## Where work lives
 

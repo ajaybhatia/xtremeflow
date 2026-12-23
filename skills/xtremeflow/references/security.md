@@ -83,7 +83,7 @@ A test sends a burst past the limits and shows the excess refused and other requ
 
 ## Recording
 
-The orchestrator records what ran: `xf-run --ticket <id> --label audit -- <command>`, and a secret scan where the repository has one. `xf-security` is read-only: an exploit it reproduced goes into its report as the exact input or sequence, and the ticket that fixes it starts from that as a failing test.
+The orchestrator records what ran: `xf-run --ticket <id> --label audit --cwd <worktree> -- <command>`, and a secret scan where the repository has one. `xf-security` is read-only: an exploit it reproduced goes into its report as the exact input or sequence, and the ticket that fixes it starts from that as a failing test.
 
 ## Findings and risk
 

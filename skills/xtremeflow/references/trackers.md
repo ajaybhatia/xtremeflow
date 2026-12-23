@@ -28,11 +28,11 @@ The human signs in, through the CLI's own login or the MCP server's page in the 
 | finish | The done state, or closed by the pull request |
 | pull request | Open, read checks, read review comments |
 
-Use the labels and states the project already has, and create none. Every write needs `tracker-write` in the mandate.
+On GitHub, `xf-ticket start` and `xf-ticket finish` do the start and the evidence comment (`references/deliver.md`). Use the labels and states the project already has, and create none but the ticket's `model:<model>` and `effort:<effort>`, which `start` makes on GitHub. On another tracker they are a line in the ticket's body. Every write needs `tracker-write` in the mandate.
 
 ## Working an issue, or the backlog
 
-1. Read the issue with its comments, then triage it (`SKILL.md`, Triage). On the Quick track it needs no state. Otherwise it becomes the ticket once the initiative exists: `xf init <slug> --title "..."`, then `xf ticket add T-01 --title "..." --ref "<reference>"`. The id stays `T-01`; the tracker's number or key lives in `--ref`.
+1. Read the issue with its comments, then triage it (`SKILL.md`, Triage). On the Quick track it needs no state. Otherwise it becomes the ticket once the initiative exists: `xf init <slug> --title "..."`, then `xf ticket add T-01 --title "..." --ref "<reference>" --model <model> --effort <effort>`. The id stays `T-01`; the tracker's number or key lives in `--ref`.
 2. Clear acceptance criteria make it ready. Without them, shape it with the human, keep the agreed criteria in `tickets/<id>.md`, and write them back to the issue when you publish the plan after the Launch gate: before it there is no mandate, and every tracker write needs one.
 3. For a backlog, list the tickets the team calls ready: a label, a state, a sprint or a saved query. Take them in the tracker's own priority order. One Launch gate covers the batch: these tickets, this order, this mandate. Then deliver them all. Triage each ticket on its own: the three-ticket limit of the Standard track counts the tickets of one deliverable, not a batch. Use the `trunk` branch model, so that each ticket gets its own pull request. A ticket that needs the Full track becomes its own initiative.
 
@@ -47,7 +47,7 @@ Every accepted ticket gets one, on the ticket itself, from `assets/templates/evi
 5. what the ticket type adds (`references/verification.md`): the criteria-to-test matrix for `qa`, the journeys with screenshots for `e2e`;
 6. what was not verified.
 
-Then tick the criteria in the ticket body: read the body, change only its checkboxes, write it back at once. Record the comment's link with `xf evidence add --ticket <id> --link <url> --label "ticket comment"`.
+Then tick the criteria in the ticket body: read the body, change only its checkboxes, write it back at once. `xf-ticket finish` records the comment it posts. For one you posted by hand: `xf evidence add --ticket <id> --link <url> --label "ticket comment"`.
 
 On the tracking issue, keep one progress comment and edit it in place where the tracker allows: the heartbeat lines so far, newest last. Update it at Report (`references/deliver.md`). A new comment per ticket would notify everyone each time.
 
@@ -64,7 +64,8 @@ read     gh issue view <n> --json number,title,body,state,labels,assignees,paren
 list     gh issue list -s open -l "<label>" --json number,title,labels          (-S "<search>" for a query)
 create   gh issue create -t "<title>" -F <body.md> -l "<label>" --parent <n> --blocked-by <n,n> --type "<type>"
 link     gh issue edit <n> --parent <n> --add-blocked-by <n>
-start    gh issue edit <n> --add-assignee @me
+start    gh issue edit <n> --add-assignee @me --add-label "model:<model>,effort:<effort>"
+         gh label create "<label>"          (first, where the repository has no such label)
 comment  gh issue comment <n> -F <evidence.md> --attach "<image>#<alt text>"
          gh issue comment <n> --edit-last --create-if-none -F <progress.md>
 tick     gh issue edit <n> -F <body.md>

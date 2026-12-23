@@ -23,15 +23,18 @@ It is idempotent. It never overwrites an agent file it did not generate. It writ
 |---|---|---|---|---|
 | Role agents | `.claude/agents/xf-*.md`, or `xtremeflow:xf-*` from the plugin | `.agents/agents/xf-*.md` | `.codex/agents/xf_*.toml` | `.opencode/agents/xf-*.md` |
 | Dispatch | The Agent tool with `subagent_type`. Several calls in one message run in parallel | `invoke_subagent` | A subagent by name | A subagent by name |
+| A lead per ticket | Yes: the Agent tool is in its file † | By its documentation (10 levels): `invoke_subagent` is in its file † | Not confirmed: use the loop without a lead | With `experimental.subagent_depth` at 2 or more: allowed in its file † |
 | Worktree per writer | `isolation: "worktree"` on the dispatch | Workspace `branch` on the dispatch | `git worktree`, by hand | `git worktree`, by hand |
-| Model per dispatch | `model` and `effort` on the dispatch | The agent file | The agent file | The agent file |
+| Model per dispatch | `model` and `effort` on the dispatch | The agent file | The agent file, or the request that spawns it, by its documentation | The agent file |
 | Read-only roles | Edit tools withheld; the shell is not | Edit tools withheld; the shell is not | By instruction: the sandbox is inherited | Edit denied; the shell is not |
 | Asking the human | `AskUserQuestion`. A gate: in the chat | Chat | Chat | The question tool |
 | Checking an answer | By `xf`, in the session's transcript | By `xf`, in the conversation's files † | Only with `xf confirm` † | Only with `xf confirm` |
 | Away mode | Yes | Yes † | Rulings unchecked † | Rulings unchecked |
 | Loop guard and resume | Hooks from the plugin or `.claude/settings.json` | `.agents/hooks.json` | `.codex/hooks.json`, trusted once with `/hooks` | None: the instructions hold the loop |
 
-Claude Code, Antigravity and OpenCode were verified by loading the generated agents in each. The Codex files follow its documentation and were not run.
+Claude Code, Antigravity and OpenCode were verified by loading the generated agents in each, before `xf-lead` was added. OpenCode 2.4.1 has since loaded it, with every `subagent` rule (`opencode debug agents` lists them); the other two have not, and no lead has dispatched an agent live on any host. The Codex files follow its documentation and were not run.
+
+On OpenCode, set `experimental.subagent_depth` before you use a lead: its documentation gives 2 as the default, version 2.4.1 takes 1, and at 1 a subagent cannot start another. The setting is the human's: tell them.
 
 † Built, not yet run live: tests cover it and nobody has seen it work inside that agent. When it refuses something it should accept, `xf confirm` is the way on.
 
@@ -89,10 +92,22 @@ On a host whose conversation `xf` cannot read, `xf gate resolve --by` records wh
 
 A human who wants the host's prompt to be their signature has the host ask for every command that contains `gate resolve`. In a chain `xf` takes it only as the first command, but options may stand before it.
 
+## Starting fresh
+
+The human types the command, and Resume (`references/deliver.md`) picks the work up. The setting, theirs to change, decides when the host compacts a session by itself.
+
+| | Command | Setting |
+|---|---|---|
+| Claude Code | `/clear` | `autoCompactWindow`: tokens, 100,000 or more |
+| Codex | `/clear` or `/new` | `model_auto_compact_token_limit` |
+| OpenCode | `/new` | `compaction.buffer`: the share of the window kept free |
+| Antigravity | `/clear` | |
+
 ## Permission prompts are not gates
 
 A host's own permission prompts are separate from XtremeFlow's gates. A loop that should run unattended needs the host set so that routine commands do not prompt. That setting is the human's to make. Tell them at the Launch gate which prompts will interrupt the loop:
 
-- `xf` only reads and writes `.xtremeflow/`. It executes nothing, so allowing it cannot run a command. It does record approvals: see Checking an answer, above.
+- `xf` reads and writes `.xtremeflow/`. It also reads the host's conversation files: to check an answer, and, for `xf usage` on Claude Code, the transcripts of this repository's sessions and their agents, from which it prints token counts by role and ticket. It executes nothing, so allowing it cannot run a command. It does record approvals: see Checking an answer, above.
 - `xf-run` executes the command it wraps. Allowing it allows everything, so it stays under the host's normal checks, in a sandbox, or in the host's auto mode.
+- `xf-ticket` runs only git and `gh`, but with them it makes and removes branches and worktrees and writes on GitHub. Allowing it is not the same as allowing `xf`.
 - git on the work branches and the tracker CLI, as far as the mandate goes.

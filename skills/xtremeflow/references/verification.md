@@ -27,7 +27,7 @@ For each cross-cutting protection (authentication, permissions, audit, limits) t
 
 ## Evidence by ticket type
 
-Every run is recorded by the orchestrator with `xf-run --ticket <id> --label <label> -- <command>`, and the last run of each label is on the merged head. The evidence comment on the ticket then adds what the table lists.
+Every run is recorded by the orchestrator with `xf-run --ticket <id> --label <label> --cwd <worktree> -- <command>`, and the last run of each label is on the merged head. The evidence comment on the ticket then adds what the table lists.
 
 | Ticket | Recorded runs | The evidence comment adds |
 |---|---|---|
