@@ -83,7 +83,7 @@ A gate holds its tickets both ways: `xf` neither starts nor accepts them until i
 
 A rejection is an answer: take the alternative the human gave, or re-plan. A rejected launch returns the state to `shaping`: change the plan and open a new launch gate, or, when the human does not want the work delivered, cancel it (`references/deliver.md`, Stopping). A rejected ship is acted on, then asked again. A conditional answer ("yes, but no pull request yet") is resolved as exactly what it allowed, with the condition in the note.
 
-After an approved `scope` or `design` gate, change the plan before work resumes: the criteria in `prd.md` and `tickets/<id>.md`, the tickets in `xf` (`xf ticket add`, `xf ticket edit`, or a drop) and in the tracker, and an ADR for a design choice. `xf check` must pass again. After the launch, a high-risk `build` or `ops` ticket gets a lower risk, or a type that owes no verdicts, only through a `scope` gate that names it in `--blocks` and that the human answered. What a `quality` answer turns into is in `references/deliver.md` (Decide).
+After an approved `scope` or `design` gate, change the plan before work resumes: the criteria in `prd.md` and `tickets/<id>.md`, the tickets in `xf` (`xf ticket add`, `xf ticket edit`, or a drop) and in the tracker, and an ADR for a design choice. `xf check` must pass again. While a launch gate is open the plan is frozen: to change it, the human rejects that gate, and you ask again. After the launch, a lower risk, or a type that ends the high-risk verdicts, needs a `scope` gate opened with `--lowers-risk --blocks <ids>`. `xf` adds what that allows to the question: present it as printed. What a `quality` answer turns into is in `references/deliver.md` (Decide).
 
 A one-way door that the launch package names (a new dependency, a contract change) needs no second gate once the human has approved that launch. One that destroys or migrates data, and any irreversible step on critical risk, gets its `one-way-door` gate when delivery reaches it, because only then does the rehearsal exist.
 
@@ -91,7 +91,7 @@ Only the human's own answer resolves a gate, or the ruling of an approver they l
 
 ## Leaving out a high-risk check
 
-A `build` or `ops` ticket of high or critical risk is accepted only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. You never propose to leave one out. When the human wants it left out, record it as not run and ask:
+A `build` or `ops` ticket of high or critical risk is accepted only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. You never propose to leave one out. `xf` cannot tell whether a ticket you add as normal risk really is, nor who wrote a verdict: both rest on you. When the human wants it left out, record it as not run and ask:
 
 ```text
 xf review <id> changes --by xf-qa --note "not run: <why>" + gate open quality --question "Accept <id> without xf-qa?" --recommend "Run it" --blocks <id>

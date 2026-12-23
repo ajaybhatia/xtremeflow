@@ -69,24 +69,26 @@ test('a slug or directory on the first command holds for the rest of a chain, an
   assert.equal(r.ok(...split('status --slug demo + status')).match(/^demo: Demo$/gm).length, 2);
 });
 
-test('a chain never answers a gate that it opened itself', () => {
+test('a gate is resolved only by the first command of a chain, so never by the chain that opened it', () => {
   const r = launched();
   const resolve = split('gate resolve G-02 --approved --by maintainer --note yes');
-  assert.match(r.no(...split('gate open scope --question ? +'), ...resolve), /G-02 was opened in this same chain[^]*command 2 of 2 \(gate\) failed/);
-  assert.equal(r.state().gates[1].status, 'open');
-  assert.match(r.no(...split(`gate open quality --question ? --dir ${r.dir} + gate resolve G-03 --approved --by m --note yes --dir ${path.join(r.dir, '.git')}`)), /G-03 was opened in this same chain/, 'however the repository is spelled');
+  for (const before of ['gate open scope --question ?', 'status --slug demo', 'check + check'])
+    assert.match(r.no(...split(before), '+', '--slug', 'demo', ...resolve), /gate resolve goes first in a chain\nnothing ran/, before);
+  assert.equal(r.state().gates.length, 1);
+  r.ok('gate', 'open', 'scope', '--question', '?');
   r.ok(...resolve, '+', 'gate', 'open', 'scope', '--question', '?');
-  assert.equal(r.state().gates[1].status, 'approved');
+  assert.deepEqual(r.state().gates.slice(1).map((g) => g.status), ['approved', 'open']);
 });
 
 test('a chain takes no answer that separate calls would refuse', () => {
   const r = launched();
   const talk = session();
+  const resolve = ['gate', 'resolve', 'G-02', '--approved', '--by', 'ajay', '--note', 'Yes, go on.', '+', 'check'];
   talk.adds(typed('Yes, go on.'));
   r.ok('gate', 'open', 'scope', '--question', '?');
-  assert.match(r.no('check', '+', 'gate', 'resolve', 'G-02', '--approved', '--by', 'ajay', '--note', 'Yes, go on.'), /whole sentences of a message they typed here since the gate opened/);
+  assert.match(r.no(...resolve), /whole sentences of a message they typed here since the gate opened/);
   talk.adds(typed('Yes, go on.'));
-  r.ok('check', '+', 'gate', 'resolve', 'G-02', '--approved', '--by', 'ajay', '--note', 'Yes, go on.');
+  r.ok(...resolve);
   delete process.env.CLAUDECODE;
 });
 

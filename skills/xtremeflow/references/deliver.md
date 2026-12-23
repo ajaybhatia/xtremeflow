@@ -74,7 +74,7 @@ A reviewer gets a contract with the ticket, the design paragraphs the change mus
 
 A `security` ticket that is a review has no diff and needs no branch. Its Verify records the audit and the scans with `xf-run`. Its report is the review: record the verdict with `xf review`. Each CRITICAL or HIGH finding becomes a fix ticket or a `security` gate. The review ticket stays `in-review` until they are settled; then `xf-security` checks the fixes, and its new verdict is recorded.
 
-Record each verdict as the reviewer gave it, when its report lands. `--by` begins with the role's name, by which `xf` finds it:
+Record each verdict as the reviewer gave it, when its report lands. `--by` is the role's name, alone or followed by a comma or a bracket, by which `xf` finds it:
 
 ```text
 xf review <id> approve|changes --by "<reviewer, model>" --note "<blocking findings and improvements, in a line>"
@@ -129,7 +129,7 @@ Record each judgement call the human may want to audit: `xf decide "<decision>" 
 
 ## Dropping a ticket
 
-A ticket is dropped only when the human says so, at a `scope` or `quality` gate, or when they cancel the work. While they are away it is parked instead.
+A ticket is dropped only when the human says so, at a `scope` or `quality` gate, or when they cancel the work. While they are away it is parked instead. After the launch, `xf` drops a high-risk `build` or `ops` ticket only once they have answered such a gate that names it (`--blocks <id>`), and the Ship gate lists what was dropped at high risk: present that list.
 
 1. `xf ticket set <id> dropped --note "<why, and who decided>"`.
 2. A ticket that depends on a dropped one can never start: `xf next` and `xf check` name it. For each, remove the dependency (`xf ticket edit <other> --deps "<the ids that remain>"`) or drop it too.

@@ -87,7 +87,7 @@ A pre-tool hook, `xf sign`, refuses two things: a shell command that names `stat
 
 On a host whose conversation `xf` cannot read, `xf gate resolve --by` records what you say they said. The output and the gate's `checked` field say that nothing was checked. At a Launch or Ship gate, show the `xf confirm` command with your request: once you have resolved the gate, it is too late for it. From the moment an away has begun until it has ended, `xf` refuses such an answer for every gate of every initiative in the repository, and only `xf confirm` closes one.
 
-A human who wants the host's prompt to be their signature has the host ask for every command that contains `gate resolve`: in a chain it can stand behind any other command.
+A human who wants the host's prompt to be their signature has the host ask for every command that contains `gate resolve`. In a chain `xf` takes it only as the first command, but options may stand before it.
 
 ## Permission prompts are not gates
 

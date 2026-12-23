@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **`xf` runs several commands in one call**, with a `+` between them: `xf check + next`. The first failure stops the rest and is named. A chain never answers a gate that it opened. An option whose whole value is a plus sign is now written `--note=+`.
-- **`xf` enforces the high-risk checks.** `xf` accepts a `build` or `ops` ticket of high or critical risk only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. Only you can leave one out, at a gate, and the agent may not propose it. After the launch, the same goes for lowering such a ticket's risk or changing its type to escape them. A ticket added without `--risk` takes the initiative's. Dropping such a ticket and adding another in its place is still yours to approve, and `xf` does not check that.
+- **`xf` runs several commands in one call**, with a `+` between them: `xf check + next`. The first failure stops the rest and is named. A gate is resolved only by the first command of a chain. An option whose whole value is a plus sign is now written `--note=+`.
+- **`xf` enforces the high-risk checks.** `xf` accepts a `build` or `ops` ticket of high or critical risk only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. Only you can leave one out, at a gate, and the agent may not propose it. A waiver covers only findings on the current code. The plan cannot change while you are asked to approve it. After the launch, only you lower a ticket's risk, at a gate that says so, or have a high-risk one dropped, and the ship gate lists those. A ticket added without `--risk` takes the initiative's. `xf` cannot tell whether a new ticket marked normal really is.
 - **High risk is defined by what a mistake costs**: one whose harm stays after the code is reverted. A feature that writes through the existing store, such as an import, is normal risk.
 - The route for a plan with one ticket is written for these chains, and its commands no longer use shell variables or `&&`, which Claude Code refuses.
 

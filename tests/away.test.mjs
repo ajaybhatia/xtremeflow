@@ -280,14 +280,15 @@ test('a proxy decides nothing beyond what the human left', () => {
   assert.match(r.no(...byHand('G-01')), /already approved/);
   const scope = open(r, 'scope', '--blocks', 'T-3');
   assert.match(r.no(...rule(r, talk, scope)), /no delegation is in force/);
-  r.ok('ticket', 'edit', 'T-2', '--risk', 'critical');
   r.ok('ticket', 'set', 'T-2', 'dropped', '--note', 'not needed');
+  r.ok('ticket', 'edit', 'T-2', '--risk', 'critical');
   leave(r, talk, 'commit');
   for (const more of [['--by', 'ajay'], ['--link', 'https://x.test'], ['--approved'], ['--rejected'], ['--allow', 'commit'], ['--max-writers', '9'], ['--max-fix-cycles', '9']])
     assert.match(r.no(...byHand(scope, ...more)), new RegExp(`${more[0]} does not go with --proxy.*Pass only --note`));
   assert.match(r.no('gate', 'resolve', scope, '--proxy', 'xf-approver'), /--note/);
   for (const kind of ['one-way-door', 'security', 'spend', 'outward', 'production']) assert.match(r.no(...rule(r, talk, open(r, kind))), new RegExp(`only the human decides a gate of kind ${kind}`));
 
+  assert.match(r.no(...rule(r, talk, open(r, 'scope', '--lowers-risk', '--blocks', 'T-1'))), /only the human lowers a risk/);
   assert.match(r.no('set', '--risk', 'nonsense'), /risk must be one of/);
   r.ok(...rule(r, talk, open(r, 'design')));
   r.ok('ticket', 'edit', 'T-3', '--risk', 'critical');
