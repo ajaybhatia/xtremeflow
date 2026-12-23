@@ -73,6 +73,24 @@ test('Enter answers nothing, at any question, and a rejection takes no actions',
   assert.deepEqual([gate.status, gate.by, gate.note, status], ['rejected', 'aj ay', 'reject G-01 too much at once', 'shaping'], 'without what cannot be seen');
 });
 
+test('in a terminal, approving a ship gate that asks for the merge allows it, and only without a condition', { skip: noTerminal }, async () => {
+  const r = launched();
+  for (const id of ['T-1', 'T-2', 'T-3']) r.ok('ticket', 'set', id, 'dropped', '--note', 'x');
+  const ship = (...more) => r.ok('gate', 'open', 'ship', '--question', 'Merge and close?', ...more);
+  ship();
+  assert.doesNotMatch((await confirm(r, [[GATE('G-02'), 'approve G-02, well done'], [NAME, 'ajay']])).out, /allows the merge|merge: /);
+  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/);
+  ship('--allow', 'merge');
+  await confirm(r, [[GATE('G-03'), 'reject G-03 not yet'], [NAME, 'ajay']]);
+  assert.equal(r.state().gates[2].status, 'rejected');
+  assert.match(r.no('can', 'merge'), /the mandate does not allow merge/);
+  ship('--allow', 'merge');
+  const { out } = await confirm(r, [[GATE('G-04'), 'approve G-04, but do not merge'], [GATE('G-04'), 'approve G-04'], [NAME, 'ajay']]);
+  assert.match(out, /\nApproving it allows the merge\./);
+  assert.match(out, /G-04: approved by ajay \(confirmed in a terminal\)\nmerge: covered by this approval/);
+  r.ok('can', 'merge');
+});
+
 test('confirm records what was shown, and shows it again when it has changed', { skip: noTerminal }, async () => {
   const r = launched();
   r.ok('gate', 'open', 'scope', '--question', 'Drop\u001b[2J the \u202eexport?\nG-09 ship: fine', '--blocks', 'T-1');
