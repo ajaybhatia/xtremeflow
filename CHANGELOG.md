@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **`xf` runs several commands in one call**, with a `+` between them: `xf check + next`. The first failure stops the rest and is named. A chain never answers a gate that it opened. An option whose whole value is a plus sign is now written `--note=+`.
-- **High-risk checks cannot be skipped.** `xf` accepts a `build` or `ops` ticket of high or critical risk only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. Only you can leave one out, at a gate, and the agent may not propose it.
+- **High-risk checks cannot be skipped.** `xf` accepts a `build` or `ops` ticket of high or critical risk only with a passing verdict from each of `xf-qa`, `xf-reviewer` and `xf-security`. Only you can leave one out, at a gate, and the agent may not propose it. After the launch, the same goes for lowering such a ticket's risk or changing its type to escape them. A ticket added without `--risk` takes the initiative's.
 - **High risk is defined by what a mistake costs**: one that reverting the code does not undo, or that reaches people beyond the team. A feature that writes through the existing store, such as an import, is normal risk.
 - The route for a plan with one ticket is written for these chains, and its commands no longer use shell variables or `&&`, which Claude Code refuses.
 

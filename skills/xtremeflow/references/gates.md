@@ -83,7 +83,7 @@ A gate holds its tickets both ways: `xf` neither starts nor accepts them until i
 
 A rejection is an answer: take the alternative the human gave, or re-plan. A rejected launch returns the state to `shaping`: change the plan and open a new launch gate, or, when the human does not want the work delivered, cancel it (`references/deliver.md`, Stopping). A rejected ship is acted on, then asked again. A conditional answer ("yes, but no pull request yet") is resolved as exactly what it allowed, with the condition in the note.
 
-After an approved `scope` or `design` gate, change the plan before work resumes: the criteria in `prd.md` and `tickets/<id>.md`, the tickets in `xf` (`xf ticket add`, `xf ticket edit`, or a drop) and in the tracker, and an ADR for a design choice. `xf check` must pass again. What a `quality` answer turns into is in `references/deliver.md` (Decide).
+After an approved `scope` or `design` gate, change the plan before work resumes: the criteria in `prd.md` and `tickets/<id>.md`, the tickets in `xf` (`xf ticket add`, `xf ticket edit`, or a drop) and in the tracker, and an ADR for a design choice. `xf check` must pass again. After the launch, a high-risk `build` or `ops` ticket gets a lower risk, or a type that owes no verdicts, only through a `scope` gate that names it in `--blocks` and that the human answered. What a `quality` answer turns into is in `references/deliver.md` (Decide).
 
 A one-way door that the launch package names (a new dependency, a contract change) needs no second gate once the human has approved that launch. One that destroys or migrates data, and any irreversible step on critical risk, gets its `one-way-door` gate when delivery reaches it, because only then does the rehearsal exist.
 

@@ -33,7 +33,7 @@ The Launch gate is approved and the state says `delivering`. From here to the Sh
 For each ticket:
 
 1. Note the commit the ticket starts from as its base. On `integration`, create the ticket's branch and worktree from the integration head. On `trunk`, create them from the head of the base branch. On `single`, create nothing: the ticket works on the work branch, and its base is that branch's head.
-2. `xf ticket set <id> in-progress --branch <branch> --note "base <sha>"` The tickets of one pass go in one call, with a `+` between the commands.
+2. `xf ticket set <id> in-progress --branch <branch> --note "base <sha>"`. The tickets of one pass go in one call, with a `+` between the commands.
 3. In the tracker, assign the ticket and move it to its in-progress state.
 4. Fill `assets/templates/task-contract.md` and send it to the role agent for the ticket's type (`references/orchestration.md`).
 

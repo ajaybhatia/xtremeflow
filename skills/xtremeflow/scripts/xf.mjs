@@ -70,9 +70,12 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              blocked, paused and cancelled need --next: why, and where to pick up
   ticket add <id> --title ".." [--type ${TICKET_TYPE.join('|')}] [--risk ..]
              [--deps a,b] [--files "glob,glob"] [--ref "#12"]
+             without --risk it takes the initiative's
              a ticket without --files, or with an absolute path or one outside the repository,
              claims the whole tree, so it runs alone
   ticket edit <id> [same options as add] [--branch b]
+             after the launch, a ticket leaves the high-risk verdicts it owes (below) only by a scope
+             gate that names it in --blocks, opened since and approved by the human
   ticket set <id> <${Object.keys(MOVES).join('|')}> [--branch b] [--note ".."]
              accepting a build or ops ticket of high or critical risk needs a passing verdict from
              each of ${HIGH_RISK_ROLES.join(', ')}: their --by begins with that name
@@ -780,9 +783,16 @@ function unproven(ticket) {
   return against.length ? `${against.join(', ')} asked for changes` : null;
 }
 
+const owesVerdicts = (ticket) => ticket.risk !== 'normal' && ['build', 'ops'].includes(ticket.type);
+// Whether the human, and no approver, released this very ticket from them since the launch they last approved.
+const released = (state, id) => {
+  const launch = state.gates.findLast((g) => g.kind === 'launch' && g.status === 'approved');
+  return !launch || state.gates.some((g) => g.kind === 'scope' && g.status === 'approved' && !g.proxy && g.opened > launch.at && g.blocks.includes(id) && !g.inherited?.includes(id));
+};
+
 // Which of the verdicts that high risk owes are missing since the work last started, or null.
 function unchecked(ticket) {
-  if (ticket.risk === 'normal' || !['build', 'ops'].includes(ticket.type)) return null;
+  if (!owesVerdicts(ticket)) return null;
   const passed = latest(fresh(ticket).filter((e) => e.kind === 'review'), 'by').filter((e) => e.verdict !== 'changes');
   const missing = HIGH_RISK_ROLES.filter((role) => !passed.some((e) => new RegExp(`^(xtremeflow:)?${role}(?![\\w-])`).test(e.by)));
   return missing.length ? `${ticket.risk} risk needs a passing verdict from ${missing.join(', ')} since its work last started. Only the human leaves one out: references/gates.md, Leaving out a high-risk check` : null;
@@ -1005,14 +1015,17 @@ const commands = {
         if (!/^[A-Za-z0-9][\w.-]*$/.test(id)) fail('ticket id must be letters, digits, dot, dash or underscore');
         if (s.tickets.some((t) => t.id === id)) fail(`ticket ${id} already exists`);
         if (!opts.title) fail('ticket add needs --title "..."');
-        s.tickets.push({ id, title: opts.title, type: 'build', risk: 'normal', deps: [], files: [], status: 'todo', ref: null, branch: null, reviews: 0, evidence: [], notes: [] });
+        s.tickets.push({ id, title: opts.title, type: 'build', risk: oneOf(opts.risk ?? s.risk, RISK, 'risk'), deps: [], files: [], status: 'todo', ref: null, branch: null, reviews: 0, evidence: [], notes: [] });
       }
       const t = ticketOf(s, id);
       const since = limiting(root, s).map((away) => away.since ?? away.from).sort()[0];
+      const owed = owesVerdicts(t);
       if (action === 'add' || action === 'edit') {
         if (opts.title) t.title = opts.title;
         if (opts.type) t.type = oneOf(opts.type, TICKET_TYPE, 'ticket type');
-        if (opts.risk) setRisk(root, s, t, opts.risk);
+        if (opts.risk && action === 'edit') setRisk(root, s, t, opts.risk);
+        if (action === 'edit' && owed && !owesVerdicts(t) && !released(s, id))
+          fail(`${id} was launched owing the high-risk verdicts, and only the human releases it: xf gate open scope --blocks ${id} --question "..."`);
         if (opts.deps !== undefined) t.deps = list(opts.deps);
         if (opts.files !== undefined) {
           if (since && action === 'edit') (t.released ??= []).push({ at: now(), files: t.files });
