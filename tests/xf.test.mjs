@@ -558,7 +558,7 @@ test('a ship approval covers no merge while a gate is open, after one is rejecte
     r.ok('gate', 'open', kind, '--question', '?');
     assert.match(r.no('can', 'merge'), /G-03 is still open/, kind);
     r.ok(...answer('G-03', 'rejected'));
-    assert.match(r.no('can', 'merge'), /G-03 was rejected after G-02 allowed it.*--allow merge/, kind);
+    assert.match(r.no('can', 'merge'), /G-03 was rejected after G-02 was opened.*--allow merge/, kind);
   }
   const r = covered();
   r.ok('gate', 'open', 'security', '--question', '?');

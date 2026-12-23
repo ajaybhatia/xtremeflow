@@ -359,20 +359,28 @@ test('while the human is away an approver takes the work from launch to a ready 
   assert.match(r.no('away', 'ask', '--by', 'ajay', '--until', until(3), '--allow', 'commit'), /the mandate lacks commit/, 'an expired mandate allows nothing');
 });
 
-test('of two answers about the merge the one said last decides, in whatever order they are recorded', () => {
-  for (const [first, second, allowed] of [['none', 'commit,merge', false], ['commit', 'merge', false], ['merge', 'commit,merge', true]]) {
-    const { r, talk } = delivering('commit');
-    for (const id of ['T-1', 'T-2', 'T-3']) r.ok('ticket', 'set', id, 'dropped', '--note', 'x');
-    const ship = open(r, 'ship', '--allow', 'merge');
-    const launch = open(r, 'launch');
-    // The answer that was said last is recorded first.
-    talk.adds(typed('This was said first.'));
-    talk.adds(typed('This was said last.'));
-    const [now, then] = first === 'commit' ? [launch, ship] : [ship, launch];
-    r.ok('gate', 'resolve', now, '--approved', '--by', 'ajay', '--note', 'This was said last.', '--allow', first);
-    r.ok('gate', 'resolve', then, '--approved', '--by', 'ajay', '--note', 'This was said first.', '--allow', second);
-    r[allowed ? 'ok' : 'no']('can', 'merge');
-  }
+test('a merge is allowed by no answer that overlapped with another, in whatever order they are recorded', () => {
+  const settle = (r) => ['T-1', 'T-2', 'T-3'].forEach((id) => r.ok('ticket', 'set', id, 'dropped', '--note', 'x'));
+  const say = (r, id, ruling, ...allow) => r.ok('gate', 'resolve', id, `--${ruling}`, '--by', 'ajay', '--note', 'ok', ...allow);
+  for (const [other, ruling, merge, ...allow] of [
+    ['launch', 'approved', 'merge', '--allow', 'commit'],
+    ['launch', 'approved', 'none', '--allow', 'commit,merge'],
+    ['security', 'rejected', 'merge'],
+  ])
+    for (const shipFirst of [true, false]) {
+      const { r, talk } = delivering('commit,merge');
+      settle(r);
+      const ship = open(r, 'ship', '--allow', 'merge');
+      const beside = open(r, other);
+      talk.adds(typed('ok'));
+      const answers = [() => say(r, ship, 'approved', '--allow', merge), () => say(r, beside, ruling, ...allow)];
+      for (const record of shipFirst ? answers : answers.reverse()) record();
+      assert.match(r.no('can', 'merge'), /Ask again: xf gate open ship/, `${other} ${merge} ${shipFirst}`);
+      const again = open(r, 'ship', '--allow', 'merge');
+      talk.adds(typed('ok'));
+      say(r, again, 'approved', '--allow', 'merge');
+      r.ok('can', 'merge');
+    }
 });
 
 test('a merge the human allowed at the ship gate waits while they are away, and outlasts a mandate given by proxy', () => {

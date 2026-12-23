@@ -523,8 +523,9 @@ function uncovered(state, asked) {
   if (tickets) return `${asked.id} allows it only once every ticket is settled (${tickets})`;
   const open = state.gates.find((g) => g.status === 'open');
   if (open) return `${open.id} is still open: the human answers it first`;
-  const rejected = state.gates.find((g) => g.status === 'rejected' && g.at > asked.at);
-  if (rejected) return `${rejected.id} was rejected after ${asked.id} allowed it${again}`;
+  // Which of two answers was said last cannot be told from when they were recorded, so neither is a yes.
+  const other = state.gates.find((g) => g.at > asked.opened && (g.status === 'rejected' || g.kind === 'launch'));
+  if (other) return `${other.id} was ${other.status} after ${asked.id} was opened${again}`;
   return ['delivering', 'blocked'].includes(state.status) ? null : `the status is ${state.status}, and ${asked.id} allows it only while the work is delivering or blocked`;
 }
 // A ticket owns its files from the moment work starts until it is accepted.
@@ -1094,9 +1095,8 @@ const commands = {
     const s = read(root, slug);
     const away = limiting(root, s).find(({ until, allows }) => !(until > now() && allows.includes(action)));
     const asked = action === 'merge' && s.gates.findLast((g) => g.kind === 'ship' && g.asks);
-    // The human's latest word decides, by when they said it: that gate, or a mandate they gave after it.
-    const mandated = s.gates.findLast((g) => g.kind === 'launch' && g.status === 'approved');
-    const byShip = asked && !((mandated?.said ?? mandated?.at) > (asked.said ?? asked.at ?? asked.opened));
+    // That gate decides, until a launch that was asked for after its answer is approved.
+    const byShip = asked && !s.gates.some((g) => g.kind === 'launch' && g.status === 'approved' && g.opened > asked.at);
     if (byShip) {
       const why = uncovered(s, asked);
       if (why) fail(`merge is not allowed: ${why}`);
