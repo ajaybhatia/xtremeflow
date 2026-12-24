@@ -319,7 +319,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies 
 - Two real people have not yet delivered one plan together, and claims have not been tried on a hosted remote.
 - Codex support and four of the trackers were written from documentation and have not been run.
 - It has not been run on Windows.
-- Several agents working on a feature use more tokens than one, so role agents are used only where risk or speed calls for them. The cost has not been measured.
+- Several agents working on a feature use more tokens than one, so role agents are used only where risk or speed calls for them. In a first comparison (three small tasks, one run each) the cost was about 12 times that of plain Claude Code, and about half that of 1.6.0.
 
 ## Repository layout
 
