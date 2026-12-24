@@ -1,6 +1,6 @@
 {
   "name": "xtremeflow",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Engineering harness for coding agents, packaged as an Agent Skill",
   "license": "MIT",

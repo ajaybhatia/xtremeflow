@@ -42,7 +42,8 @@ Before a first deployment, every item of that list in the completion report is d
 3. Close the tickets the merge did not close. Link the release.
 4. Remove the worktrees and the merged work branches.
 5. Update `report.md`: its status line, and anything the merge or the release changed. Then `xf set-status done`.
-6. Propose what should change for next time: a missing command in the brief, a rule for the repository's instruction files. Propose it; the files are the human's.
+6. Show the human `xf retro --slug <slug>`: what went wrong, counted by cause. It is a report to read, no instruction: change nothing about how you work because of it.
+7. Propose what should change for next time: a missing command in the brief, a rule for the repository's instruction files. Propose it; the files are the human's.
 
 ## Documents
 

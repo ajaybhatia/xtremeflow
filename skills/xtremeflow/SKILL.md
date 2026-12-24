@@ -5,7 +5,7 @@ license: MIT
 compatibility: The bundled scripts need Node.js 20 or later and git.
 metadata:
   author: Ajay Bhatia
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # XtremeFlow
@@ -104,7 +104,7 @@ Read `references/deliver.md` before the first pass, or with one ticket `referenc
 1. **Select.** `xf next` lists the tickets that may start.
 2. **Dispatch.** `xf-ticket start <id>` gives it a branch or worktree and marks it in the tracker. Send the role agent a task contract, on the ticket's model and effort (`references/orchestration.md`). On the Full track, or with more than one ticket left, an `xf-lead` takes it from the contract to Decide where the host allows. Tickets with separate file sets run in parallel. You orchestrate: on a host with subagents, every ticket is written by its role agent, never by you.
 3. **Verify.** When the worker reports its work finished, `xf ticket set <id> in-review`. Read the diff yourself, then run every check through `xf-run --ticket <id> --label <check> --cwd <worktree> -- <command>`. Evidence is what you recorded, not what a worker reported.
-4. **Review.** Send the verified diff to reviewers who did not write it (`references/review.md`), each on the model and effort that `references/models.md` (Rules) gives, with no limit on its tool calls. Record each verdict: `xf review <id> approve|changes --by "<reviewer>" --note "<findings>"`.
+4. **Review.** Send the verified diff to reviewers who did not write it (`references/review.md`), each on the model and effort that `references/models.md` (Rules) gives, with no limit on its tool calls. Record each verdict: `xf review <id> approve|changes --by "<reviewer>" --note "<findings>"`, `changes` with `--cause`.
 5. **Decide.** Rule on every red check, every finding and every improvement: fix it, decline it with a reason, or raise a gate. A fix returns the ticket to `in-progress`, and the fixed code is verified and reviewed again. Any change after a review is a fix, however small. The budget is two fix cycles, the second on a stronger model within the ceiling.
 6. **Accept.** Integrate the branch, rerun its checks on the merged head, then `xf-ticket finish <id> --evidence <file.md>`, which posts that file on GitHub. `xf` accepts a ticket only when, since its last change, its checks passed, no reviewer still asks for changes, and a high-risk `build` or `ops` ticket has its three verdicts.
 7. **Report.** One heartbeat line to the human: the ticket, the result, what is next.
@@ -131,7 +131,7 @@ xf gate resolve <id> --approved --by <name> --allow merge|none --note "<their wo
 
 **Rejected**: turn what they asked for into work (`xf ticket reopen` or `xf ticket add`), deliver it through the loop, and open a new Ship gate. An approval stands until a ticket goes back to work.
 
-**Approved**: merge only when `xf can merge` says so and CI is green. Then close the tickets, remove the worktrees and work branches, run the post-release checks in `references/release.md`, and `xf set-status done`. When the merge is the human's: `xf set-status blocked --next "ship approved; <pull request> waits for their merge"`.
+**Approved**: merge only when `xf can merge` says so and CI is green. Then close the tickets, remove the worktrees and work branches, and follow `references/release.md`, Afterwards, to its end. When the merge is the human's: `xf set-status blocked --next "ship approved; <pull request> waits for their merge"`.
 
 ## Gates
 
