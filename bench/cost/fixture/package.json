@@ -1,0 +1,1 @@
+{ "name": "shelf", "version": "0.4.0", "private": true, "type": "module", "bin": { "shelf": "src/cli.js" }, "scripts": { "test": "node --test tests/*.test.js" } }
