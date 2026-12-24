@@ -87,7 +87,7 @@ xf review <id> approve|changes --by "<reviewer, model>" --note "<blocking findin
 
 `changes` is any report that leaves something blocking: a reviewer's CHANGES REQUIRED, a QA engineer's DEFECTS, a security finding of Critical or High. A reviewer's BLOCKED is no verdict and no fix cycle: give it what it says is missing and dispatch the review again.
 
-With `changes`, add `--cause <word,word>`: one word for each blocking finding, by what was behind it, and the same word again when it repeats. A check that was not run has no cause.
+With `changes`, add `--cause <word,word>`: one word for each blocking finding, by what was behind it, and the same word again when it repeats. When the verdict is `changes` only because a check was not run, leave `--cause` out.
 
 | Cause | The finding is there because |
 |---|---|
