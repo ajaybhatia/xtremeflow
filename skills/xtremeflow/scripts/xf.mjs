@@ -136,11 +136,13 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
   gate open <${GATE_KIND.join('|')}>
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
-            launch only: [--allow ${MANDATE.join(',')}], the actions you ask for
+            launch only: [--allow ${MANDATE.join(',')}], the actions you ask for,
+            and the limits: [--max-writers n] [--max-fix-cycles n]. Approving it sets them
             ship only: [--allow merge]: its answer then decides the merge, whatever the mandate lists
             scope only: [--lowers-risk], with the tickets in --blocks: approving it lets their risk go down
   gate resolve <id> --approved|--rejected --by <human> --note "<their words>" [--link <tracker comment>]
-            launch only: [--allow ${MANDATE.join(',')}] [--max-writers n] [--max-fix-cycles n]
+            launch only: [--allow ${MANDATE.join(',')}], and [--max-writers n] [--max-fix-cycles n]
+            where they chose other limits than the gate asks for
             ship opened with --allow merge: approving it needs --allow merge or --allow none
             resolving the last open gate ends the wait
             in Claude Code and Antigravity the answer is looked up in the conversation
@@ -825,8 +827,11 @@ function close(state, gate, { approved, allows, limits, ...answer }) {
   Object.assign(gate, { status: approved ? 'approved' : 'rejected', link: null, ...answer, at: now() });
   const lines = [`${gate.id}: ${gate.status} by ${gate.by} (${howSure(gate.checked)})`];
   if (gate.kind === 'launch' && approved) {
+    // The human who comes back is told, since the lower limit stays.
+    const { maxWriters, maxFixCycles } = state.mandate;
+    if (gate.proxy && (limits.maxWriters < maxWriters || limits.maxFixCycles < maxFixCycles)) gate.lowered = `writers ${maxWriters} to ${limits.maxWriters}, fix cycles ${maxFixCycles} to ${limits.maxFixCycles}`;
     state.mandate = { allows, ...limits, approvedBy: gate.by, approvedAt: gate.at, ...(gate.proxy && { until: gone(state).until }) };
-    lines.push(`mandate: ${allows.join(', ') || 'no outward action'}`);
+    lines.push(mandateLine(state.mandate));
   }
   if (gate.kind === 'ship' && gate.asks && approved) {
     gate.allows = allows;
@@ -868,9 +873,18 @@ function oneLine(name, value) {
   return text.trim();
 }
 
+const mandateLine = (m) => `mandate: ${m.allows.join(', ') || 'no outward action'} | writers <= ${m.maxWriters} | fix cycles <= ${m.maxFixCycles}`;
+
+// The limits that the options name, over those that hold without them.
+function limited(opts, { maxWriters, maxFixCycles }) {
+  const limit = (name, current) => (opts[name] === undefined ? current : Number.isInteger(Number(opts[name])) && Number(opts[name]) > 0 ? Number(opts[name]) : fail('limits must be positive integers'));
+  return { maxWriters: limit('max-writers', maxWriters), maxFixCycles: limit('max-fix-cycles', maxFixCycles) };
+}
+
 // What waits for the human, as `xf confirm` shows it: the text, the answers it takes, and how one is recorded.
 function questions(state) {
   const { allows: allowed, maxWriters, maxFixCycles } = state.mandate;
+  const limits = (g) => ({ maxWriters, maxFixCycles, ...g.limits });
   // Every further line of a text that an agent wrote is marked, so that it cannot pass for one of ours.
   const quoted = (text) => String(text).replace(/\n/g, '\n  | ');
   const held = (g) => (WHOLE.includes(g.kind) ? 'the whole initiative' : g.blocks.map((id) => (id === '*' ? 'every ticket' : quoted(`${id} ${state.tickets.find((t) => t.id === id)?.title ?? ''}`))).join('; ') || 'no ticket');
@@ -897,7 +911,7 @@ function questions(state) {
           ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.type}, ${x.risk} risk)${quoted(bracketed(assigned(x)))}${x.held ? `  held by ${quoted(x.held)}, elsewhere` : ''}`),
           `Actions asked for: ${g.asks?.join(', ') || 'none named'}`,
           `Allowed now: ${allowed.join(', ') || 'none'}. What you allow replaces that list.`,
-          `Limits: ${maxWriters} writers at a time, ${maxFixCycles} fix cycles per ticket`,
+          `Limits: ${limits(g).maxWriters} writers at a time, ${limits(g).maxFixCycles} fix cycles per ticket. Approving sets them. For other numbers, reject it and say which.`,
         ] : []),
         ...(g.kind === 'ship' ? droppedAtRisk(state).map(quoted) : []),
         ...(g.kind === 'ship' && g.asks ? ['Approving it allows the merge. If you have a condition, reject it and say why.'] : []),
@@ -906,7 +920,7 @@ function questions(state) {
       // An approval that allows the merge takes no further words: they could say not to merge.
       fits: new RegExp(`^(?:approve ${literal(g.id)}${g.kind === 'ship' && g.asks ? '' : more}|reject ${literal(g.id)}${more})$`, 'i'),
       gate: g,
-      record: (s, { typed, by, allows }) => close(s, s.gates.find((x) => x.id === g.id), { approved: /^approve/i.test(typed), allows: g.kind === 'ship' ? g.asks : allows, limits: { maxWriters, maxFixCycles }, by, checked: 'terminal', note: typed, message: typed }),
+      record: (s, { typed, by, allows }) => close(s, s.gates.find((x) => x.id === g.id), { approved: /^approve/i.test(typed), allows: g.kind === 'ship' ? g.asks : allows, limits: limits(g), by, checked: 'terminal', note: typed, message: typed }),
     })),
     state.terms?.until > now() && {
       text: `${quoted(state.terms.by)} wants to leave. The terms:\n  | ${quoted(state.terms.paragraph)}\nIf they are wrong, skip this and tell the agent what to correct.`,
@@ -1044,19 +1058,23 @@ function schedule(state, owner) {
   const start = [];
   const wait = [];
   const others = [];
+  const capped = [];
   for (const t of state.tickets.filter((x) => x.status === 'todo')) {
     const missing = t.deps.filter((d) => !done.has(d)).map((d) => (state.tickets.find((x) => x.id === d)?.status === 'dropped' ? `${d} (dropped)` : d));
     const gates = holding(state, t.id);
-    const rival = [...owners(state), ...start, ...others].find((other) => clash(state, t, other));
     const theirs = owner && t.owner?.toLowerCase() !== owner.toLowerCase();
+    // One at the limit counts too, so that the limit is the reason only for what a higher one would start.
+    const rival = [...owners(state), ...start, ...others, ...(theirs ? [] : capped)].find((other) => clash(state, t, other));
     if (theirs) {
       if (!(t.held || missing.length || gates.length || rival)) others.push(t);
     } else if (t.held) wait.push({ id: t.id, why: `held by ${t.held}, elsewhere` });
     else if (missing.length) wait.push({ id: t.id, why: `waits for ${missing.join(', ')}` });
     else if (gates.length) wait.push({ id: t.id, why: `held by gate ${gates.map((g) => g.id).join(', ')}` });
     else if (rival) wait.push({ id: t.id, why: `shares files with ${rival.id}` });
-    else if (writers(state) + start.length >= state.mandate.maxWriters) wait.push({ id: t.id, why: 'writer limit reached' });
-    else start.push(t);
+    else if (writers(state) + start.length >= state.mandate.maxWriters) {
+      wait.push({ id: t.id, why: 'writer limit reached' });
+      capped.push(t);
+    } else start.push(t);
   }
   return { start, wait, others };
 }
@@ -1165,7 +1183,7 @@ function summary(state) {
     ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}${t.openPart ? `  part still open: ${t.openPart}` : ''}${reported(t).map((e) => `  ${e.verdict} by ${whose(e)}`).join('')}`),
     ...(state.status === 'delivering' ? [`start now: ${start.map((t) => t.id).join(', ') || 'nothing'}`, ...wait.map((w) => `  ${w.id} ${w.why}`)] : []),
     ...open.map((g) => `gate ${g.id} ${g.kind} (open${g.blocks.length ? `, holds ${g.blocks.join(', ')}` : ''}): ${g.question}`),
-    `mandate: ${m.allows.join(', ') || 'no outward action'} | writers <= ${m.maxWriters} | fix cycles <= ${m.maxFixCycles}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,
+    `${mandateLine(m)}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,
     ...(away ? [`away: ${away.by} until ${away.until}, ${awayNow(state) ? `leaving ${away.allows.join(', ') || 'no outward action'}` : 'now over, and they are not back: every gate and every outward action waits for them'}: "${away.words}"`] : []),
     ...(next ? [`next: ${next}`] : []),
   ].join('\n');
@@ -1303,7 +1321,7 @@ function awayReport(state) {
     '',
     ...state.aways.filter((away) => away.from >= from).map((away) => `${away.by}, ${away.from} to ${away.ended ?? away.until}, leaving ${away.allows.join(', ') || 'no outward action'}: "${away.message}"`),
     ...section('Waiting for you', state.gates.filter((g) => g.status === 'open').map((g) => `${g.id} ${g.kind}: ${g.question}${g.recommend ? ` Recommendation: ${g.recommend}` : ''}${g.held ? ` Held by the approver: ${g.held}` : ''}`)),
-    ...section('Gates closed', state.gates.filter((g) => since(g.at)).map((g) => `${g.id} ${g.kind}: ${g.question} ${g.status} by ${g.by}${g.checked ? '' : ' (not checked)'}: ${g.note}`)),
+    ...section('Gates closed', state.gates.filter((g) => since(g.at)).map((g) => `${g.id} ${g.kind}: ${g.question} ${g.status} by ${g.by}${g.checked ? '' : ' (not checked)'}: ${g.note}${g.lowered ? ` Limits lowered: ${g.lowered}` : ''}`)),
     ...section('Decided by the orchestrator', state.decisions.filter((d) => since(d.at)).map((d) => `${d.decision}: ${d.why}`)),
     ...section('Tickets', [...tickets('accepted', 'accepted'), ...tickets('blocked', 'parked'), ...tickets('dropped', 'dropped')]),
   ].join('\n');
@@ -1541,6 +1559,8 @@ const commands = {
         const problems = target === 'launch' ? planProblems(s) : target === 'ship' ? [...(launched(s) ? [] : ['the ship gate follows an approved launch gate']), ...unsettled(s)] : [];
         if (problems.length) fail(problems.join('; '));
         if (opts.allow !== undefined && !whole) fail('--allow names the actions a launch gate asks for: to widen the mandate, open another launch gate');
+        const capped = ['max-writers', 'max-fix-cycles'].find((name) => opts[name] !== undefined);
+        if (capped && target !== 'launch') fail(`--${capped} goes with a launch gate, which sets the limits`);
         const asks = list(opts.allow).map((name) => (target === 'ship' ? oneOf(name, ['merge'], 'what a ship gate asks for') : oneOf(name, MANDATE, 'mandate action')));
         const given = target === 'ship' ? s.tickets.filter((t) => t.status === 'accepted').map((t) => [t.id, reported(t)]).filter(([, all]) => all.length) : [];
         const parts = target === 'ship' ? s.tickets.filter((t) => t.status === 'dropped' && t.openPart).map((t) => `${t.id} (${t.openPart})`) : [];
@@ -1549,7 +1569,7 @@ const commands = {
           ...(given.length ? [`Verdicts that another side reported and nobody made here: ${given.reduce((sum, [, all]) => sum + all.length, 0)} (${given.map(([ticket, all]) => `${ticket}: ${all.length}, by ${[...new Set(all.map((e) => e.reportedBy))].join(' and ')}`).join('; ')}).`] : []),
           ...(parts.length ? [`Dropped with a part still open: ${parts.join(', ')}.`] : []),
         ].join(' ');
-        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: lowers ? `${opts.question} Approving this lets the agent lower the risk of ${blocks.join(', ')}, or change its type, so that xf no longer asks for the QA, review and security verdicts.` : said, recommend: opts.recommend ?? null, blocks, ...(lowers && { lowersRisk: true }), ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
+        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: lowers ? `${opts.question} Approving this lets the agent lower the risk of ${blocks.join(', ')}, or change its type, so that xf no longer asks for the QA, review and security verdicts.` : said, recommend: opts.recommend ?? null, blocks, ...(lowers && { lowersRisk: true }), ...((target === 'launch' || asks.length) && { asks }), ...(capped && { limits: limited(opts, s.mandate) }), status: 'open', opened: now(), by: null, at: null, note: null };
         s.gates.push(gate);
         if (whole) moveInitiative(s, 'waiting-human');
         const ask = `Ask them this: ${gate.question}`;
@@ -1575,8 +1595,9 @@ const commands = {
         gate.held = opts.note;
         return say(`${gate.id}: held for the human`);
       }
-      const limit = (name, current) => (opts[name] === undefined ? current : Number.isInteger(Number(opts[name])) && Number(opts[name]) > 0 ? Number(opts[name]) : fail('limits must be positive integers'));
-      const limits = { maxWriters: limit('max-writers', s.mandate.maxWriters), maxFixCycles: limit('max-fix-cycles', s.mandate.maxFixCycles) };
+      const asked = { ...s.mandate, ...gate.limits };
+      // An approver can lower the limits that the human set, and never raise them.
+      const limits = opts.proxy ? { maxWriters: Math.min(asked.maxWriters, s.mandate.maxWriters), maxFixCycles: Math.min(asked.maxFixCycles, s.mandate.maxFixCycles) } : limited(opts, asked);
       say(close(s, gate, { approved: ruling === 'APPROVE', allows, limits, ...signed, note: opts.note, link: opts.link ?? null }));
     });
   },

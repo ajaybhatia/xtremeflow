@@ -108,7 +108,7 @@ test('the human\'s own answer closes a gate, however it reached the session, and
     fs.writeFileSync(stateFile(r), open);
     talk.holds(entry);
     const out = r.xf(human('Approved, commit only.', '--allow', 'commit'));
-    assert.match(out.stdout, /G-01: approved by ajay \(checked against the conversation\)\nmandate: commit\ngiven with: Approved, commit only\. But do not merge\./, `${name}: ${out.stderr}`);
+    assert.match(out.stdout, /G-01: approved by ajay \(checked against the conversation\)\nmandate: commit \| writers <= 3 \| fix cycles <= 2\ngiven with: Approved, commit only\. But do not merge\./, `${name}: ${out.stderr}`);
     const [gate] = r.state().gates;
     assert.equal(gate.checked, true);
     assert.equal(gate.message, 'Approved, commit only. But do not merge.');

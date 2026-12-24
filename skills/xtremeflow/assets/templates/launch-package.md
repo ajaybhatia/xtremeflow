@@ -48,7 +48,7 @@ System verification: <the ticket, and what it runs>.
 - [ ] `merge` (`trunk` only; otherwise the Ship gate asks for the merge): merge each ticket's pull request, once CI is green and its required reviews approve
 - [ ] `companion-agents`: run <which CLI> as <which role>
 
-Limits: <n> parallel writers, <n> fix cycles per ticket.
+Limits: <n, worked out as in `references/planning.md`, The launch package; 1 on `single`> parallel writers (widest wave: <w> tickets; lowered by <what, or nothing>), <n> fix cycles per ticket.
 
 I will stop and ask when a gate condition appears: scope, design, a one-way door, security, spend, quality, an outward action not listed above, or anything in production.
 
