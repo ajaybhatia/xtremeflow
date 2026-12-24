@@ -77,6 +77,7 @@ Fill `assets/templates/launch-package.md` into `launch.md`:
 - how each will be proven;
 - the risks and the one-way doors;
 - the gaps in the CI pipeline (`references/operations.md`, Pipeline), each with an `ops` ticket proposed;
+- with more than one ticket, the **writer limit**, worked out and not left at the default of 3. On the `single` branch model it is 1. Otherwise start from the widest wave: the most tickets that could be at work together, with no dependency between them and disjoint files. (The first wave is what `xf next` shows as free to start, plus what is at `writer limit reached`. Several people: count your own tickets, `xf next --owner <name>`.) Lower it to what the machine can carry: every writer runs its ticket's checks, so allow no more writers than full checks can run side by side. Checks that start containers or browsers are usually the real limit. Name the wave and what lowered the number, and pass it to the gate as `--max-writers`;
 - the branch model, and where tickets and documents will be published;
 - the **mandate** you ask for, sized to the plan: `commit` for any branch work, `push` and `open-pr` for a pull request, `tracker-write` to keep the tickets current, `merge` only on `trunk`, `companion-agents` only where the human has shown they want them;
 - what the host's own permission prompts will still interrupt.

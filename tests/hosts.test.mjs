@@ -83,7 +83,7 @@ const gateIn = (r) => r.ok('gate', 'open', 'scope', '--question', '?', '--blocks
 test('Antigravity: an answer the human typed closes a gate', () => {
   const { r, talk, ok } = planned();
   talk.typed('Approved, commit only. But do not merge.');
-  assert.match(ok(...human('Approved, commit only.', '--allow', 'commit')), /G-01: approved by ajay \(checked against the conversation\)\nmandate: commit\ngiven with: Approved, commit only\. But do not merge\./);
+  assert.match(ok(...human('Approved, commit only.', '--allow', 'commit')), /G-01: approved by ajay \(checked against the conversation\)\nmandate: commit \| writers <= 3 \| fix cycles <= 2\ngiven with: Approved, commit only\. But do not merge\./);
   assert.equal(r.state().gates[0].checked, true);
 });
 
@@ -389,7 +389,7 @@ test('a host xf cannot read takes the human\'s word, says so, and names the way 
   assert.match(r.ok('gate', 'open', 'launch', '--question', '?', '--allow', 'commit'), HOW, 'while there is still a gate to answer');
   assert.match(r.no(...human('Approved.', '--max-writers', '0')), /limits must be positive integers/);
   const out = r.ok(...human('Approved.', '--allow', 'commit,push,merge', '--max-writers', '5', '--max-fix-cycles', '4'));
-  assert.match(out, /G-01: approved by ajay \(not checked: no conversation to check against\)\nmandate: commit, push, merge\nstatus: delivering\nmore than the gate asked for: push, merge\n$/);
+  assert.match(out, /G-01: approved by ajay \(not checked: no conversation to check against\)\nmandate: commit, push, merge \| writers <= 5 \| fix cycles <= 4\nstatus: delivering\nmore than the gate asked for: push, merge\n$/);
   assert.equal(r.state().gates[0].checked, false);
 
   assert.match(r.ok('gate', 'open', 'launch', '--question', '?', '--allow', 'commit'), HOW);

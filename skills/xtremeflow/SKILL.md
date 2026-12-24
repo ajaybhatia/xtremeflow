@@ -5,7 +5,7 @@ license: MIT
 compatibility: The bundled scripts need Node.js 20 or later and git.
 metadata:
   author: Ajay Bhatia
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # XtremeFlow
@@ -86,7 +86,7 @@ Register each ticket: `xf ticket add <id> --title "..." --type build|qa|e2e|secu
 One approval turns shaping into autonomous delivery. Present the launch package (`assets/templates/launch-package.md`; one ticket: in the chat, by `references/one-ticket.md`) with the **mandate** you ask for: the outward actions you may take without asking again, `commit`, `push`, `open-pr`, `tracker-write`, `merge`, `companion-agents`.
 
 ```text
-xf gate open launch --question "Approve the plan and the mandate?" --recommend "..." --allow <the actions you ask for>
+xf gate open launch --question "Approve the plan and the mandate?" --recommend "..." --allow <the actions you ask for> --max-writers <n>
     ... the state waits, the human answers ...
 xf gate resolve <id> --approved --by <name> --allow <the actions they approved> --note "<their words>"
 ```
