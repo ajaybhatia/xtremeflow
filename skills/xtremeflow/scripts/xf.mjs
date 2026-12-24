@@ -828,7 +828,7 @@ function close(state, gate, { approved, allows, limits, ...answer }) {
   const lines = [`${gate.id}: ${gate.status} by ${gate.by} (${howSure(gate.checked)})`];
   if (gate.kind === 'launch' && approved) {
     state.mandate = { allows, ...limits, approvedBy: gate.by, approvedAt: gate.at, ...(gate.proxy && { until: gone(state).until }) };
-    lines.push(`mandate: ${allows.join(', ') || 'no outward action'}`);
+    lines.push(mandateLine(state.mandate));
   }
   if (gate.kind === 'ship' && gate.asks && approved) {
     gate.allows = allows;
@@ -870,6 +870,8 @@ function oneLine(name, value) {
   return text.trim();
 }
 
+const mandateLine = (m) => `mandate: ${m.allows.join(', ') || 'no outward action'} | writers <= ${m.maxWriters} | fix cycles <= ${m.maxFixCycles}`;
+
 // The limits that the options name, over those that hold without them.
 function limited(opts, { maxWriters, maxFixCycles }) {
   const limit = (name, current) => (opts[name] === undefined ? current : Number.isInteger(Number(opts[name])) && Number(opts[name]) > 0 ? Number(opts[name]) : fail('limits must be positive integers'));
@@ -906,7 +908,7 @@ function questions(state) {
           ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.type}, ${x.risk} risk)${quoted(bracketed(assigned(x)))}${x.held ? `  held by ${quoted(x.held)}, elsewhere` : ''}`),
           `Actions asked for: ${g.asks?.join(', ') || 'none named'}`,
           `Allowed now: ${allowed.join(', ') || 'none'}. What you allow replaces that list.`,
-          `Limits: ${limits(g).maxWriters} writers at a time, ${limits(g).maxFixCycles} fix cycles per ticket`,
+          `Limits: ${limits(g).maxWriters} writers at a time, ${limits(g).maxFixCycles} fix cycles per ticket. Approving sets them. For other numbers, reject it and say which.`,
         ] : []),
         ...(g.kind === 'ship' ? droppedAtRisk(state).map(quoted) : []),
         ...(g.kind === 'ship' && g.asks ? ['Approving it allows the merge. If you have a condition, reject it and say why.'] : []),
@@ -1053,19 +1055,23 @@ function schedule(state, owner) {
   const start = [];
   const wait = [];
   const others = [];
+  const capped = [];
   for (const t of state.tickets.filter((x) => x.status === 'todo')) {
     const missing = t.deps.filter((d) => !done.has(d)).map((d) => (state.tickets.find((x) => x.id === d)?.status === 'dropped' ? `${d} (dropped)` : d));
     const gates = holding(state, t.id);
-    const rival = [...owners(state), ...start, ...others].find((other) => clash(state, t, other));
     const theirs = owner && t.owner?.toLowerCase() !== owner.toLowerCase();
+    // One at the limit counts too, so that the limit is the reason only for what a higher one would start.
+    const rival = [...owners(state), ...start, ...others, ...(theirs ? [] : capped)].find((other) => clash(state, t, other));
     if (theirs) {
       if (!(t.held || missing.length || gates.length || rival)) others.push(t);
     } else if (t.held) wait.push({ id: t.id, why: `held by ${t.held}, elsewhere` });
     else if (missing.length) wait.push({ id: t.id, why: `waits for ${missing.join(', ')}` });
     else if (gates.length) wait.push({ id: t.id, why: `held by gate ${gates.map((g) => g.id).join(', ')}` });
     else if (rival) wait.push({ id: t.id, why: `shares files with ${rival.id}` });
-    else if (writers(state) + start.length >= state.mandate.maxWriters) wait.push({ id: t.id, why: 'writer limit reached' });
-    else start.push(t);
+    else if (writers(state) + start.length >= state.mandate.maxWriters) {
+      wait.push({ id: t.id, why: 'writer limit reached' });
+      capped.push(t);
+    } else start.push(t);
   }
   return { start, wait, others };
 }
@@ -1174,7 +1180,7 @@ function summary(state) {
     ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}${t.openPart ? `  part still open: ${t.openPart}` : ''}${reported(t).map((e) => `  ${e.verdict} by ${whose(e)}`).join('')}`),
     ...(state.status === 'delivering' ? [`start now: ${start.map((t) => t.id).join(', ') || 'nothing'}`, ...wait.map((w) => `  ${w.id} ${w.why}`)] : []),
     ...open.map((g) => `gate ${g.id} ${g.kind} (open${g.blocks.length ? `, holds ${g.blocks.join(', ')}` : ''}): ${g.question}`),
-    `mandate: ${m.allows.join(', ') || 'no outward action'} | writers <= ${m.maxWriters} | fix cycles <= ${m.maxFixCycles}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,
+    `${mandateLine(m)}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,
     ...(away ? [`away: ${away.by} until ${away.until}, ${awayNow(state) ? `leaving ${away.allows.join(', ') || 'no outward action'}` : 'now over, and they are not back: every gate and every outward action waits for them'}: "${away.words}"`] : []),
     ...(next ? [`next: ${next}`] : []),
   ].join('\n');
@@ -1586,8 +1592,9 @@ const commands = {
         gate.held = opts.note;
         return say(`${gate.id}: held for the human`);
       }
-      // An approver changes no limit: those that the human set stay.
-      const limits = limited(opts, { ...s.mandate, ...(!opts.proxy && gate.limits) });
+      const asked = { ...s.mandate, ...gate.limits };
+      // An approver can lower the limits that the human set, and never raise them.
+      const limits = opts.proxy ? { maxWriters: Math.min(asked.maxWriters, s.mandate.maxWriters), maxFixCycles: Math.min(asked.maxFixCycles, s.mandate.maxFixCycles) } : limited(opts, asked);
       say(close(s, gate, { approved: ruling === 'APPROVE', allows, limits, ...signed, note: opts.note, link: opts.link ?? null }));
     });
   },

@@ -55,7 +55,7 @@ test('delivery starts only after a human approves the launch gate', () => {
 
   r.ok('gate', 'open', 'launch', '--question', 'Go now?');
   const approved = r.ok('gate', 'resolve', 'G-02', '--approved', '--by', 'maintainer', '--note', 'yes', '--allow', 'commit,tracker-write', '--max-writers', '2');
-  assert.match(approved, /mandate: commit, tracker-write\nstatus: delivering/);
+  assert.match(approved, /mandate: commit, tracker-write \| writers <= 2 \| fix cycles <= 2\nstatus: delivering/);
   assert.deepEqual(r.state().mandate.allows, ['commit', 'tracker-write']);
   assert.equal(r.state().mandate.maxWriters, 2);
   assert.equal(r.state().mandate.approvedBy, 'maintainer');
@@ -123,6 +123,21 @@ test('the writer limit caps parallel work', () => {
   r.ok('ticket', 'set', 'A', 'in-progress');
   r.ok('ticket', 'set', 'B', 'in-progress');
   assert.match(r.no('ticket', 'set', 'C', 'in-progress'), /writer limit reached \(2\)/);
+});
+
+test('the writer limit is the reason only for what a higher one would start', () => {
+  const r = repo();
+  r.ok('init', 'demo', '--title', 'Demo');
+  for (const id of ['A', 'B', 'C']) r.ok('ticket', 'add', id, '--title', id, ...SIZED, '--files', `${id}/**`);
+  for (const id of ['D', 'E', 'F']) r.ok('ticket', 'add', id, '--title', id, ...SIZED, '--files', 'shared/**');
+  const { start, wait } = JSON.parse(r.ok('next', '--json'));
+  assert.deepEqual(start, ['A', 'B', 'C']);
+  assert.deepEqual(wait.map(({ id, why }) => [id, why]), [['D', 'writer limit reached'], ['E', 'shares files with D'], ['F', 'shares files with D']]);
+
+  // Kim's agent does not know what is at the limit here, so E may start there and keeps its claim on F.
+  r.ok('ticket', 'edit', 'E', '--owner', 'Kim', '--files', 'shared/**,more/**', '+', 'ticket', 'edit', 'F', '--files', 'more/**');
+  for (const id of ['A', 'B', 'C', 'D', 'F']) r.ok('ticket', 'edit', id, '--owner', 'Sam');
+  assert.equal(JSON.parse(r.ok('next', '--owner', 'Sam', '--json')).wait.find(({ id }) => id === 'F').why, 'shares files with E');
 });
 
 test('the limits a launch gate asks for hold once it is approved, unless the answer names others', () => {

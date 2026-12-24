@@ -35,7 +35,7 @@ The Launch gate's approval carries the mandate: the outward actions you may take
 | `merge` | Performing each ticket's merge yourself on `trunk`, once CI is green and the repository's required reviews have approved the pull request. On `single` and `integration` leave it out: the Ship gate asks for the one merge there |
 | `companion-agents` | Running another vendor's agent CLI as a worker |
 
-It also sets two limits: parallel writers (`--max-writers`, 3 if nobody names it; `references/planning.md`, The launch package, says how to choose it) and fix cycles per ticket (`--max-fix-cycles`, default 2). Name them when you open the gate, and the approval sets them. Pass them to `gate resolve` only where the human chose other numbers.
+It also sets two limits: parallel writers (`--max-writers`, 3 if nobody names it; `references/planning.md`, The launch package, says how to choose it) and fix cycles per ticket (`--max-fix-cycles`, default 2). Name them when you open the gate, and the approval sets them. Pass them to `gate resolve` only where the human chose other numbers. `xf confirm` applies no number they type: where the gate's `note` names another one, keep to the lower of the two and open a launch gate with theirs.
 
 Ask for what the plan needs and no more. A mandate without `commit` carries one ticket: deliver it on the `single` branch model in one working tree, write "leave your changes uncommitted" into the contract's Workspace section, verify and review `git diff` in place of a commit range, and hand over the diff at the Ship gate. A plan with two tickets or more needs `commit`, because each ticket's diff has to be told from the next: say so in the launch package.
 

@@ -327,15 +327,22 @@ test('a proxy approves one more fix cycle per ticket, and its answer moves no ti
   assert.match(r.no('review', 'T-1', 'waived', '--by', 'xf-security', '--gate', 'G-05', '--note', 'fine'), /only the human waives a finding/);
 });
 
+test('an approver cannot raise a limit, whatever the launch gate asks for', () => {
+  const { r, talk } = planned();
+  leave(r, talk, 'commit');
+  patch(r, (s) => (s.gates[0].limits = { maxWriters: 9, maxFixCycles: 9 }));
+  assert.match(r.ok(...rule(r, talk, 'G-01', 'APPROVE', { allow: 'commit' })), /mandate: commit \| writers <= 3 \| fix cycles <= 2\n/);
+});
+
 test('while the human is away an approver takes the work from launch to a ready pull request', () => {
   const { r, talk } = planned();
   leave(r, talk, 'commit,open-pr');
-  patch(r, (s) => (s.gates[0].limits = { maxWriters: 9, maxFixCycles: 9 }));
-  assert.match(r.ok(...rule(r, talk, 'G-01', 'APPROVE', { allow: 'commit, push' })), /G-01: approved by xf-approver for ajay \(checked.*\nmandate: commit\nstatus: delivering/);
+  patch(r, (s) => (s.gates[0].limits = { maxWriters: 1, maxFixCycles: 9 }));
+  assert.match(r.ok(...rule(r, talk, 'G-01', 'APPROVE', { allow: 'commit, push' })), /G-01: approved by xf-approver for ajay \(checked.*\nmandate: commit \| writers <= 1 \| fix cycles <= 2\nstatus: delivering/);
   const { gates: [launch], mandate, aways: [away] } = r.state();
   assert.equal(launch.proxy, true);
   assert.equal(mandate.approvedBy, 'xf-approver for ajay');
-  assert.deepEqual([mandate.maxWriters, mandate.maxFixCycles], [3, 2], 'an approver changes no limit');
+  assert.deepEqual([mandate.maxWriters, mandate.maxFixCycles], [1, 2], 'an approver lowers a limit and raises none');
   assert.equal(mandate.until, away.until);
   assert.match(r.ok('status'), /approved by xf-approver for ajay, until 2/);
 
@@ -477,12 +484,12 @@ test('a ruling is the first two lines of a report by an xf-approver dispatched a
     fs.writeFileSync(stateFile(r), before);
     talk.holds(...entries);
     const out = r.xf(byHand('G-01'));
-    assert.match(out.stdout, /approved by xf-approver for ajay \(checked.*\nmandate: commit\n/, `${name}: ${out.stderr}`);
+    assert.match(out.stdout, /approved by xf-approver for ajay \(checked.*\nmandate: commit \|/, `${name}: ${out.stderr}`);
   }
   const allowed = {
     '-': /mandate: no outward action/,
     'push, merge': /mandate: no outward action/,
-    '`push`, `commit`': /mandate: commit\n/,
+    '`push`, `commit`': /mandate: commit \|/,
     'everything except commit, push': /Allow line holds "everything except commit", which is no mandate action.*or "-"/,
   };
   for (const [allow, outcome] of Object.entries(allowed)) {
