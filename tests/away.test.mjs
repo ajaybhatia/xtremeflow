@@ -330,10 +330,12 @@ test('a proxy approves one more fix cycle per ticket, and its answer moves no ti
 test('while the human is away an approver takes the work from launch to a ready pull request', () => {
   const { r, talk } = planned();
   leave(r, talk, 'commit,open-pr');
+  patch(r, (s) => (s.gates[0].limits = { maxWriters: 9, maxFixCycles: 9 }));
   assert.match(r.ok(...rule(r, talk, 'G-01', 'APPROVE', { allow: 'commit, push' })), /G-01: approved by xf-approver for ajay \(checked.*\nmandate: commit\nstatus: delivering/);
   const { gates: [launch], mandate, aways: [away] } = r.state();
   assert.equal(launch.proxy, true);
   assert.equal(mandate.approvedBy, 'xf-approver for ajay');
+  assert.deepEqual([mandate.maxWriters, mandate.maxFixCycles], [3, 2], 'an approver changes no limit');
   assert.equal(mandate.until, away.until);
   assert.match(r.ok('status'), /approved by xf-approver for ajay, until 2/);
 

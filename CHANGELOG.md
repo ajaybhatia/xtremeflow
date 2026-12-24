@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The number of tickets built at the same time comes from the plan.** The launch package proposes it from the widest wave of tickets, lowered to what your machine can carry, and gives the reason. A ticket that waits only for this limit is reported to you once.
+- **The limits you approve are the ones in force.** `xf gate open launch` takes `--max-writers` and `--max-fix-cycles`, and your approval sets them. Until now an approval in a terminal with `xf confirm` always kept the old numbers, and one in the chat kept them unless the agent repeated the new ones.
+
 ## 1.5.0 - 2026-12-24
 
 - **What goes wrong is recorded and counted.** A review that asks for changes can name the cause of each finding, from a fixed list of ten: `xf review <ticket> changes --cause edge-case,test-gap`. `xf retro` counts them over all plans in the repository, with the fix cycles and failed runs of each ticket. It is a report: no agent works differently because of it. Findings recorded before this version have no cause.

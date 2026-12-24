@@ -35,6 +35,8 @@ The Launch gate is approved and the state says `delivering`. From here to the Sh
 
 `xf next` prints the tickets that may start and why the others wait. Start all of them.
 
+`writer limit reached` means that a ticket waits for nothing else. The first time, tell the human in the heartbeat line: which tickets wait, that the limit was approved at launch, and the number you recommend, which may be the same one. Record that you did (`xf decide`), do not repeat it, and go on without waiting. If they raise it, that is a second launch gate (`references/gates.md`, The mandate).
+
 ### 2. Dispatch
 
 For each ticket:

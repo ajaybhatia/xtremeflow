@@ -125,6 +125,29 @@ test('the writer limit caps parallel work', () => {
   assert.match(r.no('ticket', 'set', 'C', 'in-progress'), /writer limit reached \(2\)/);
 });
 
+test('the limits a launch gate asks for hold once it is approved, unless the answer names others', () => {
+  const r = repo();
+  r.ok('init', 'demo', '--title', 'Demo');
+  r.ok('ticket', 'add', 'T-1', '--title', 'API', ...SIZED);
+  const limits = () => [r.state().mandate.maxWriters, r.state().mandate.maxFixCycles];
+  const open = (...more) => r.ok('gate', 'open', 'launch', '--question', 'Go?', ...more).match(/G-\d+/)[0];
+  const answer = (id, ...more) => r.ok('gate', 'resolve', id, '--by', 'maintainer', '--note', 'x', ...more);
+
+  assert.match(r.no('gate', 'open', 'scope', '--question', '?', '--max-writers', '5'), /--max-writers goes with a launch gate/);
+  assert.match(r.no('gate', 'open', 'launch', '--question', '?', '--max-fix-cycles', '0'), /limits must be positive integers/);
+
+  answer(open('--max-writers', '5'), '--rejected');
+  assert.deepEqual(limits(), [3, 2], 'a rejection sets nothing');
+  const asked = open('--max-writers', '5');
+  assert.deepEqual(limits(), [3, 2], 'nor does asking');
+  answer(asked, '--approved');
+  assert.deepEqual(limits(), [5, 2]);
+  answer(open('--max-writers', '6', '--max-fix-cycles', '4'), '--approved', '--max-writers', '2');
+  assert.deepEqual(limits(), [2, 4], 'their number wins');
+  answer(open(), '--approved');
+  assert.deepEqual(limits(), [2, 4], 'a gate that names none keeps them');
+});
+
 test('a ticket is accepted only on passing checks and an approving review, both newer than its last change', () => {
   const r = launched();
   r.ok('ticket', 'set', 'T-1', 'in-progress');

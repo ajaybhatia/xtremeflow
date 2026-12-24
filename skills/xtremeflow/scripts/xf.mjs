@@ -136,11 +136,13 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
   gate open <${GATE_KIND.join('|')}>
             --question ".." [--recommend ".."] [--blocks a,b|all]
             launch and ship hold the whole initiative: the status becomes waiting-human
-            launch only: [--allow ${MANDATE.join(',')}], the actions you ask for
+            launch only: [--allow ${MANDATE.join(',')}], the actions you ask for,
+            and the limits: [--max-writers n] [--max-fix-cycles n]. Approving it sets them
             ship only: [--allow merge]: its answer then decides the merge, whatever the mandate lists
             scope only: [--lowers-risk], with the tickets in --blocks: approving it lets their risk go down
   gate resolve <id> --approved|--rejected --by <human> --note "<their words>" [--link <tracker comment>]
-            launch only: [--allow ${MANDATE.join(',')}] [--max-writers n] [--max-fix-cycles n]
+            launch only: [--allow ${MANDATE.join(',')}], and [--max-writers n] [--max-fix-cycles n]
+            where they chose other limits than the gate asks for
             ship opened with --allow merge: approving it needs --allow merge or --allow none
             resolving the last open gate ends the wait
             in Claude Code and Antigravity the answer is looked up in the conversation
@@ -868,9 +870,16 @@ function oneLine(name, value) {
   return text.trim();
 }
 
+// The limits that the options name, over those that hold without them.
+function limited(opts, { maxWriters, maxFixCycles }) {
+  const limit = (name, current) => (opts[name] === undefined ? current : Number.isInteger(Number(opts[name])) && Number(opts[name]) > 0 ? Number(opts[name]) : fail('limits must be positive integers'));
+  return { maxWriters: limit('max-writers', maxWriters), maxFixCycles: limit('max-fix-cycles', maxFixCycles) };
+}
+
 // What waits for the human, as `xf confirm` shows it: the text, the answers it takes, and how one is recorded.
 function questions(state) {
   const { allows: allowed, maxWriters, maxFixCycles } = state.mandate;
+  const limits = (g) => ({ maxWriters, maxFixCycles, ...g.limits });
   // Every further line of a text that an agent wrote is marked, so that it cannot pass for one of ours.
   const quoted = (text) => String(text).replace(/\n/g, '\n  | ');
   const held = (g) => (WHOLE.includes(g.kind) ? 'the whole initiative' : g.blocks.map((id) => (id === '*' ? 'every ticket' : quoted(`${id} ${state.tickets.find((t) => t.id === id)?.title ?? ''}`))).join('; ') || 'no ticket');
@@ -897,7 +906,7 @@ function questions(state) {
           ...state.tickets.filter((x) => x.status !== 'dropped').map((x) => `  ${x.id} ${quoted(x.title)} (${x.type}, ${x.risk} risk)${quoted(bracketed(assigned(x)))}${x.held ? `  held by ${quoted(x.held)}, elsewhere` : ''}`),
           `Actions asked for: ${g.asks?.join(', ') || 'none named'}`,
           `Allowed now: ${allowed.join(', ') || 'none'}. What you allow replaces that list.`,
-          `Limits: ${maxWriters} writers at a time, ${maxFixCycles} fix cycles per ticket`,
+          `Limits: ${limits(g).maxWriters} writers at a time, ${limits(g).maxFixCycles} fix cycles per ticket`,
         ] : []),
         ...(g.kind === 'ship' ? droppedAtRisk(state).map(quoted) : []),
         ...(g.kind === 'ship' && g.asks ? ['Approving it allows the merge. If you have a condition, reject it and say why.'] : []),
@@ -906,7 +915,7 @@ function questions(state) {
       // An approval that allows the merge takes no further words: they could say not to merge.
       fits: new RegExp(`^(?:approve ${literal(g.id)}${g.kind === 'ship' && g.asks ? '' : more}|reject ${literal(g.id)}${more})$`, 'i'),
       gate: g,
-      record: (s, { typed, by, allows }) => close(s, s.gates.find((x) => x.id === g.id), { approved: /^approve/i.test(typed), allows: g.kind === 'ship' ? g.asks : allows, limits: { maxWriters, maxFixCycles }, by, checked: 'terminal', note: typed, message: typed }),
+      record: (s, { typed, by, allows }) => close(s, s.gates.find((x) => x.id === g.id), { approved: /^approve/i.test(typed), allows: g.kind === 'ship' ? g.asks : allows, limits: limits(g), by, checked: 'terminal', note: typed, message: typed }),
     })),
     state.terms?.until > now() && {
       text: `${quoted(state.terms.by)} wants to leave. The terms:\n  | ${quoted(state.terms.paragraph)}\nIf they are wrong, skip this and tell the agent what to correct.`,
@@ -1541,6 +1550,8 @@ const commands = {
         const problems = target === 'launch' ? planProblems(s) : target === 'ship' ? [...(launched(s) ? [] : ['the ship gate follows an approved launch gate']), ...unsettled(s)] : [];
         if (problems.length) fail(problems.join('; '));
         if (opts.allow !== undefined && !whole) fail('--allow names the actions a launch gate asks for: to widen the mandate, open another launch gate');
+        const capped = ['max-writers', 'max-fix-cycles'].find((name) => opts[name] !== undefined);
+        if (capped && target !== 'launch') fail(`--${capped} goes with a launch gate, which sets the limits`);
         const asks = list(opts.allow).map((name) => (target === 'ship' ? oneOf(name, ['merge'], 'what a ship gate asks for') : oneOf(name, MANDATE, 'mandate action')));
         const given = target === 'ship' ? s.tickets.filter((t) => t.status === 'accepted').map((t) => [t.id, reported(t)]).filter(([, all]) => all.length) : [];
         const parts = target === 'ship' ? s.tickets.filter((t) => t.status === 'dropped' && t.openPart).map((t) => `${t.id} (${t.openPart})`) : [];
@@ -1549,7 +1560,7 @@ const commands = {
           ...(given.length ? [`Verdicts that another side reported and nobody made here: ${given.reduce((sum, [, all]) => sum + all.length, 0)} (${given.map(([ticket, all]) => `${ticket}: ${all.length}, by ${[...new Set(all.map((e) => e.reportedBy))].join(' and ')}`).join('; ')}).`] : []),
           ...(parts.length ? [`Dropped with a part still open: ${parts.join(', ')}.`] : []),
         ].join(' ');
-        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: lowers ? `${opts.question} Approving this lets the agent lower the risk of ${blocks.join(', ')}, or change its type, so that xf no longer asks for the QA, review and security verdicts.` : said, recommend: opts.recommend ?? null, blocks, ...(lowers && { lowersRisk: true }), ...((target === 'launch' || asks.length) && { asks }), status: 'open', opened: now(), by: null, at: null, note: null };
+        const gate = { id: `G-${String(s.gates.length + 1).padStart(2, '0')}`, kind: target, question: lowers ? `${opts.question} Approving this lets the agent lower the risk of ${blocks.join(', ')}, or change its type, so that xf no longer asks for the QA, review and security verdicts.` : said, recommend: opts.recommend ?? null, blocks, ...(lowers && { lowersRisk: true }), ...((target === 'launch' || asks.length) && { asks }), ...(capped && { limits: limited(opts, s.mandate) }), status: 'open', opened: now(), by: null, at: null, note: null };
         s.gates.push(gate);
         if (whole) moveInitiative(s, 'waiting-human');
         const ask = `Ask them this: ${gate.question}`;
@@ -1575,8 +1586,8 @@ const commands = {
         gate.held = opts.note;
         return say(`${gate.id}: held for the human`);
       }
-      const limit = (name, current) => (opts[name] === undefined ? current : Number.isInteger(Number(opts[name])) && Number(opts[name]) > 0 ? Number(opts[name]) : fail('limits must be positive integers'));
-      const limits = { maxWriters: limit('max-writers', s.mandate.maxWriters), maxFixCycles: limit('max-fix-cycles', s.mandate.maxFixCycles) };
+      // An approver changes no limit: those that the human set stay.
+      const limits = limited(opts, { ...s.mandate, ...(!opts.proxy && gate.limits) });
       say(close(s, gate, { approved: ruling === 'APPROVE', allows, limits, ...signed, note: opts.note, link: opts.link ?? null }));
     });
   },

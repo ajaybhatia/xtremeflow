@@ -41,7 +41,7 @@ test('confirm refuses in the shell of every agent, by the exact name of its vari
 });
 
 test('in a terminal the human answers a launch and the actions it asks for', { skip: noTerminal }, async () => {
-  const r = planned('--allow', 'commit,push');
+  const r = planned('--allow', 'commit,push', '--max-writers', '5');
   const { out, status } = await confirm(r, [
     [GATE('G-01'), 'yes'],
     [GATE('G-01'), 'approve G-011'],
@@ -52,11 +52,11 @@ test('in a terminal the human answers a launch and the actions it asks for', { s
     [NAME, 'ajay'],
   ]);
   assert.equal(status, 0, out);
-  assert.match(out, /\ndemo: Demo\nG-01 launch: Approve the plan\?\nRecommendation: approve\nHolds: the whole initiative\nTickets:\n {2}T-1 API \(build, normal risk\) {2}\[model sonnet, effort medium\]\nActions asked for: commit, push\nAllowed now: none\. What you allow replaces that list\.\nLimits: 3 writers at a time, 2 fix cycles per ticket\n/);
+  assert.match(out, /\ndemo: Demo\nG-01 launch: Approve the plan\?\nRecommendation: approve\nHolds: the whole initiative\nTickets:\n {2}T-1 API \(build, normal risk\) {2}\[model sonnet, effort medium\]\nActions asked for: commit, push\nAllowed now: none\. What you allow replaces that list\.\nLimits: 5 writers at a time, 2 fix cycles per ticket\n/);
   assert.match(out, /G-01: approved by ajay \(confirmed in a terminal\)\nmandate: commit, open-pr\n[^]*status: delivering\nmore than the gate asked for: open-pr\n/);
   const { gates: [gate], mandate } = r.state();
   assert.deepEqual([gate.status, gate.by, gate.checked, gate.note], ['approved', 'ajay', 'terminal', 'approve G-01, but keep it small\nallow commit, open-pr']);
-  assert.deepEqual(mandate.allows, ['commit', 'open-pr']);
+  assert.deepEqual([mandate.allows, mandate.maxWriters, mandate.maxFixCycles], [['commit', 'open-pr'], 5, 2]);
 });
 
 test('Enter answers nothing, at any question, and a rejection takes no actions', { skip: noTerminal }, async () => {
