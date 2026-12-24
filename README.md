@@ -69,7 +69,7 @@ flowchart LR
 
 **The ship gate** is the second approval, before the merge. You see the evidence and what was not verified, and your answer also says whether the agent may merge. Work with a plan always passes both gates, even when it is a single ticket. Only the smallest changes, which are left uncommitted for you, have neither.
 
-**The deliver loop** then runs on its own. For each ticket: an implementer builds it on a work branch (its own when tickets run in parallel), the orchestrator reads the diff and records every check, a reviewer who did not write the code reviews it, findings go back for a fix, and the ticket is accepted only on passing evidence. Tickets that touch different files run in parallel. In a plan with several tickets, on an agent where one subagent can start another, each ticket gets a lead: a separate agent that takes it through the build, the checks and the reviews and brings back a short report. The orchestrator still reads the diff and accepts the ticket itself.
+**The deliver loop** then runs on its own, starting each ticket with a fresh context where the agent allows it. At normal risk the agent writes the change itself, records every check, and sends the diff to one reviewer who did not write it. Testing tickets go to their own agent. At high risk a separate implementer builds, and QA, code review and security review are each done by their own agent. Findings go back in one round, and the ticket is accepted only on passing evidence. Tickets run in parallel when you ask for speed.
 
 **Gates** are where it stops and asks. There are ten kinds, and each one is a decision that belongs to a person:
 
@@ -259,7 +259,7 @@ The bar the code is held to is in [`references/craft.md`](skills/xtremeflow/refe
 
 **Trackers:** GitHub and Azure DevOps commands were checked against the installed CLIs. GitLab, Jira, Bitbucket and Linear are written from their documentation. With no tracker, tickets are kept as files and the evidence goes into the pull request.
 
-**Models:** roles ask for a tier, not a model: fast for docs and searching, workhorse for building, strong for review and security, frontier for orchestrating hard work. [`references/models.md`](skills/xtremeflow/references/models.md) maps the tiers to current models on each agent. Each ticket carries the model, effort and owner you approve with the plan. If your team has a highest model or effort, say so: the agent keeps it in `.xtremeflow/brief.md` and stays within it. A ticket that fails review twice is retried on a stronger model, within that limit.
+**Models:** roles ask for a tier, not a model: fast for docs and searching, workhorse for building and for reviews at normal risk, strong for code and security review at high risk. The frontier tier is used only when you ask. [`references/models.md`](skills/xtremeflow/references/models.md) maps the tiers to current models on each agent. Each ticket carries the model, effort and owner you approve with the plan. If your team has a highest model or effort, say so: the agent keeps it in `.xtremeflow/brief.md` and stays within it. A ticket that fails review twice is retried on a stronger model, within that limit.
 
 ## The `xf` tool
 
@@ -267,7 +267,7 @@ The rules above are not left to the agent's memory. A small script, `xf`, holds 
 
 - no delivery before the launch gate is approved by a named person, or by the approver you left in charge;
 - no ticket starts before its dependencies are accepted, or while another ticket holds the same files;
-- no ticket is accepted until its checks have passed and its reviewers have approved the code as it now stands. Proof from before a fix does not count;
+- no ticket is accepted until its checks have passed and its reviewers have approved the code as it now stands (one exception: at normal risk, an improvement the reviewer wrote out may be applied after its approval, with the checks run again). Proof from before a fix does not count;
 - no high-risk `build` or `ops` ticket is accepted without a passing verdict from QA, the reviewer and security, unless you waive one at a gate;
 - no reviewer's objection is set aside except by you, at a gate that was opened after that objection;
 - no more than two fix cycles on a ticket without your say. While you are away, the approver can add one;
@@ -319,7 +319,7 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies 
 - Two real people have not yet delivered one plan together, and claims have not been tried on a hosted remote.
 - Codex support and four of the trackers were written from documentation and have not been run.
 - It has not been run on Windows.
-- Several agents working on a feature use more tokens than one. Triage keeps small work small, and the fast tier is used wherever it is enough.
+- Several agents working on a feature use more tokens than one, so role agents are used only where risk or speed calls for them. In a first comparison (three small tasks, one run each) the cost was about 12 times that of plain Claude Code, and about half that of 1.6.0.
 
 ## Repository layout
 

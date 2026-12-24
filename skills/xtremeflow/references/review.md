@@ -1,6 +1,6 @@
 # Review: independent, proven, and improving
 
-A review has two outputs: the defects that block the change, each with proof, and the improvements that would make it simpler, each with the code. A review that returns neither on a non-trivial diff has not been done.
+A review returns the defects that block the change, each with proof, and the improvements that would simplify it, each with the code. Neither, on a non-trivial diff, means it was not done.
 
 The report format is in `roles/xf-reviewer.md`. This file is the method.
 
@@ -14,7 +14,7 @@ You judge the diff as the next maintainer will meet it: without the author's exp
 
 ## The lenses
 
-Take one pass per lens. A single pass that tries to see everything sees the obvious.
+Take one pass per lens.
 
 **Correctness.** Trace each changed path with a concrete input.
 
@@ -100,6 +100,8 @@ Report the improvements that matter, seven at most. Leave out what the formatter
 
 ## Reviewing a fix
 
+Read only what changed since your verdict.
+
 1. Confirm that each finding is fixed at its cause, not hidden.
 2. Review what the fix touched, and what it could have broken.
 3. Raise a new finding only if the fix introduced it, or it is CRITICAL or HIGH and was missed.
@@ -107,7 +109,7 @@ Report the improvements that matter, seven at most. Leave out what the formatter
 
 ## The whole-diff review
 
-Before the pull request, one reviewer reads the entire change as a single diff. Each ticket has been reviewed on its own. This pass looks for what only shows across them:
+Before the pull request, look for what only shows across tickets:
 
 - the same thing solved twice in two tickets
 - names and patterns that drifted between tickets
@@ -122,7 +124,7 @@ When the human asks for a review of a pull request, a branch or a diff, run the 
 ## For the orchestrator: reading a review
 
 - A report that does not say what was read and which checks were rerun goes back.
-- An approval with no findings and no improvements on a non-trivial diff gets a second reviewer or a second look from you.
+- An approval with no findings and no improvements on a non-trivial high-risk diff gets a second reviewer.
 - Record the verdict as given: `xf review <id> approve|changes --by "<reviewer, model>" --note "<findings>"`, and with `changes` the cause of each blocking finding (`--cause`, `references/deliver.md`, Review). A finding of `xf-qa` goes in with its tests, so that a run can clear it (`references/deliver.md`, Review).
 - Put what only a deployment can settle on its list (`references/operations.md`, Before the first deployment).
 - Rule on every item (`references/deliver.md`, Decide). The default for an improvement that removes code is to apply it.

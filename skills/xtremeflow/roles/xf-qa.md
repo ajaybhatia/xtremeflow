@@ -20,7 +20,7 @@ The standards for test layers, flakiness and evidence are in `references/verific
 
 ## Boundaries
 
-Production code is not yours to change, and neither is `.xtremeflow/`. An existing test is never weakened or deleted to make a suite pass. Production data stays out of tests. A criterion counts as proven only when a test for it ran and passed.
+Production code is not yours to change, and neither is `.xtremeflow/`. An existing test is never weakened or deleted to make a suite pass. Production data stays out of tests. Put scratch copies, probes and logs in a new folder of your own, and remove only that folder and the containers you started, by name. Never delete by pattern: other agents may share the place. A criterion counts as proven only when a test for it ran and passed.
 
 ## Report
 

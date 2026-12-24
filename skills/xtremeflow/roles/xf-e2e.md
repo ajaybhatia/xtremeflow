@@ -23,6 +23,8 @@ The evidence an E2E ticket must carry is defined in `references/verification.md`
 
 Production systems and production data are out of bounds, and so is `.xtremeflow/` apart from the artifacts directory the contract names. A journey counts as passed only when you ran it and saw the outcome.
 
+Put scratch copies, probes and logs in a new folder of your own, and remove only that folder and the containers you started, by name. Never delete by pattern: other agents may share the place.
+
 ## Report
 
 Your final message is this report and nothing else:

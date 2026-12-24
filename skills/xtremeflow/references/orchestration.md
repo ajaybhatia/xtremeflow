@@ -1,24 +1,24 @@
 # Orchestration: workers, contracts, isolation
 
-You hold the plan and the judgement. A worker holds one contract and returns one report. Everything it needs is in the contract; everything you need is in the report.
+Dispatch only what `SKILL.md` calls for: `qa` and `e2e` tickets, high-risk work, reviews, parallel tickets when the human asked for speed, or a lead for a fresh context. A worker holds one contract and returns one short report.
 
 ## Roles
 
 | Role | Agent | Tickets | Writes | Tier and effort |
 |---|---|---|---|---|
-| Implementer | `xf-implementer` | `build`, `ops`, `docs`, security fixes | Code and tests | workhorse, medium |
-| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` and `ops` tickets before their review | Tests only | workhorse, medium |
+| Implementer | `xf-implementer` | High-risk or parallel `build`, `ops`, `docs`, security fixes | Code and tests | workhorse, medium |
+| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` and `ops` tickets before their review | Tests only | workhorse, medium; high risk: strong, high |
 | E2E engineer | `xf-e2e` | `e2e` | Tests only | workhorse, medium |
-| Reviewer | `xf-reviewer` | The reviews that `references/deliver.md` (Review) assigns it | Nothing | strong, high |
-| Security reviewer | `xf-security` | `security` reviews, and the reviews that table assigns it | Nothing | strong, xhigh |
-| Ticket lead | `xf-lead` | One started ticket of any type (A lead per ticket, below) | Nothing | strong, high |
+| Reviewer | `xf-reviewer` | The reviews that `references/deliver.md` (Review) assigns it | Nothing | workhorse, high; high risk: strong, high |
+| Security reviewer | `xf-security` | `security` reviews, and the reviews that table assigns it | Nothing | strong, high |
+| Ticket lead | `xf-lead` | One started ticket of any type (A lead per ticket, below) | Nothing | workhorse, medium |
 | Approver | `xf-approver` | None. It rules on gates while the human is away (`references/away.md`). Only the main session dispatches it | Nothing | strong, high |
 
-`references/models.md` maps each tier to a model on each host, and sets the ceiling. The files in `roles/` carry these defaults. Pass model and effort on every dispatch, by the rules in that file.
+`references/models.md` maps each tier to a model on each host, sets the ceiling and says what each dispatch passes. The files in `roles/` carry these defaults.
 
 ## A lead per ticket
 
-On the Full track, or with more than one ticket left, give each ticket you start to an `xf-lead`, where a subagent of the host can dispatch another (`references/hosts.md`, Capabilities). The ticket's contracts, reports and findings stay in its context, and 25 lines come back to yours. Independent tickets may each have one, within the writer limit. A one-ticket plan uses none.
+A lead serves two cases: parallel tickets when the human asked for speed, one lead each within the writer limit, and a next ticket that needs a fresh context (`references/deliver.md`, Report). Use one where a subagent of the host can dispatch another (`references/hosts.md`, Capabilities). Its contracts, reports and findings stay in its context, and 25 lines come back to yours.
 
 1. Start the ticket yourself, then dispatch the lead with what `xf-ticket start` printed, the initiative's slug, the absolute paths of the main checkout and the skill directory, the design paragraphs, the hand-off notes and the ceiling.
 2. **READY**: `xf evidence show --ticket <id>` must hold every check and verdict the ticket owes, at the head it names. Read the diff yourself, then Accept (`references/deliver.md`).
@@ -56,27 +56,26 @@ Each writer gets its own branch and working tree.
 
 A tool that scans the whole tree from the main checkout, as some test runners do, will find the copies under `.xtremeflow/worktrees/`. In that case use a hidden sibling folder, `../.<repo>-worktrees/`, and ask the human to allow the path. From there, `xf`, `xf-run` and `xf-ticket` need `--dir <main checkout>`. With several initiatives open, each needs `--slug <slug>` anywhere.
 
-A fresh worktree has no installed dependencies, no build output and no local environment file. The contract's setup command covers that.
+A fresh worktree has no dependencies, build output or environment file: the setup command covers that.
 
 ## Parallelism
 
-- Start every ticket that `xf next` lists. It has already applied the dependencies, the open gates, the file claims and the writer limit.
-- A file claim is only as true as the plan's `--files`. When a worker comes back BLOCKED with a list of files, compare it with the claims of the tickets in flight. Free: `xf ticket edit <id> --files "..."`, and send the worker on. Taken: the second ticket waits.
+- When the human asked for speed, start every ticket that `xf next` lists; otherwise one at a time. It has already applied the dependencies, the open gates, the file claims and the writer limit.
+- A claim is only as true as `--files`. When a worker comes back BLOCKED with a list of files, compare it with the claims of the tickets in flight. Free: `xf ticket edit <id> --files "..."`, and send the worker on. Taken: the second ticket waits.
 - A ticket that somebody else builds: `xf ticket edit <id> --held <who>`. Its files count as claimed. Never mark a ticket of your own as held to get past a claim, a limit or a check.
 - `xf-reviewer` and `xf-security` write nothing, so they run in parallel freely. `xf-qa` writes tests into the ticket's branch, so on a high-risk ticket it runs first, and its tests are recorded with `xf-run` before the others start.
 - Dispatch one pass as one batch. Verify each report when it lands instead of waiting for the slowest worker.
 
 ## Token discipline
 
-Your context has to last from the Launch gate to the Ship gate.
+- **No polling.** Wait for completion notices. A scheduled check runs hourly at most, in another session.
 
-- **Delegate reading.** Exploring a subsystem, digesting a long log or surveying a dependency is a worker's job. You keep the conclusion.
-- **Contracts carry excerpts**: the criteria and the design paragraphs for this ticket, not the documents.
-- **The report is the interface.** A report that lacks something goes back; the worker's transcript stays unread.
+- **Delegate wide reading** (a subsystem, a long log) and keep the conclusion.
+- **Contracts carry excerpts**, not documents.
+- **The report is the interface.** A report that lacks something goes back; the transcript stays unread.
 - **`xf-run` keeps check output out of your context.** Open a log only for the failure you are diagnosing.
 - **`xf status --json` is your memory.** After a compaction or a long pause, read it.
-- **One fix list per cycle.** Collect every finding before returning a ticket.
-- **Start fresh after an accepted ticket** (`references/deliver.md`, Report). Seen once, on one host: about 224,000 tokens a call before a clear, 89,000 after it with the next ticket loaded.
+- **One ticket per context**, and the loop goes on by itself (`references/deliver.md`, Report). Seen once, on one host: about 224,000 tokens a call before a clear, 89,000 after it with the next ticket loaded.
 - **`xf usage`** estimates tokens by role and ticket on Claude Code, so begin each dispatch's description with the ticket's id.
 
 ## Disk space
@@ -89,7 +88,7 @@ Where the brief says that checks leave something behind:
 
 ## Companion agents
 
-Another vendor's agent makes the most independent reviewer, because a different model does not share the author's blind spots. It also spends on another account and sends the code to another provider, which is why it needs `companion-agents` in the mandate.
+Another vendor's agent is the most independent reviewer. It also spends on another account and sends the code to another provider, which is why it needs `companion-agents` in the mandate.
 
 Run it headless with the role file and the contract as its prompt, read-only for review roles:
 

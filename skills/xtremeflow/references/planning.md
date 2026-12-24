@@ -1,12 +1,12 @@
 # Plan: tickets, the DAG, the launch package
 
-The plan turns the design into tickets that workers can build without you in the room, ordered so that as many as possible run at once.
+The plan turns the design into tickets that stand on their own, ordered so that as many as possible can run at once.
 
 ## Tickets
 
-Cut the work into **vertical slices**: each ticket delivers behaviour that can be verified on its own. A ticket fits one worker in one sitting and one reviewer in fifteen minutes; past roughly 400 changed lines, split it.
+Cut the work into **vertical slices**: each ticket delivers behaviour that can be verified on its own, in about 400 changed lines at most. Past that, split it.
 
-| Type | Delivers | Worker |
+| Type | Delivers | Worker, when one is dispatched |
 |---|---|---|
 | `build` | Behaviour, with the tests that prove its criteria | `xf-implementer` |
 | `qa` | An independent proof: a test suite derived from the criteria | `xf-qa` |
@@ -17,7 +17,7 @@ Cut the work into **vertical slices**: each ticket delivers behaviour that can b
 
 Write each ticket from `assets/templates/ticket.md` into `tickets/<id>.md`. Ids are `T-01`, `T-02`, in planned order.
 
-A ticket is **ready** when:
+A ticket is **ready** when a cheaper model could build it without asking, and:
 
 - its acceptance criteria are checkable and trace to the PRD;
 - its dependencies are named;
@@ -77,7 +77,7 @@ Fill `assets/templates/launch-package.md` into `launch.md`:
 - how each will be proven;
 - the risks and the one-way doors;
 - the gaps in the CI pipeline (`references/operations.md`, Pipeline), each with an `ops` ticket proposed;
-- with more than one ticket, the **writer limit**, worked out and not left at the default of 3. On the `single` branch model it is 1. Otherwise start from the widest wave: the most tickets that could be at work together, with no dependency between them and disjoint files. (The first wave is what `xf next` shows as free to start, plus what is at `writer limit reached`. Several people: count your own tickets, `xf next --owner <name>`.) Lower it to what the machine can carry: every writer runs its ticket's checks, so allow no more writers than full checks can run side by side. Checks that start containers or browsers are usually the real limit. Name the wave and what lowered the number, and pass it to the gate as `--max-writers`;
+- with more than one ticket, the **writer limit**: 1, unless the human asked for speed. Then, on a branch model other than `single`, start from the widest wave: the most tickets that could be at work together, with no dependency between them and disjoint files. (The first wave is what `xf next` shows as free to start, plus what is at `writer limit reached`. Several people: count your own tickets, `xf next --owner <name>`.) Lower it to what the machine can carry: every writer runs its ticket's checks, so allow no more writers than full checks can run side by side. Checks that start containers or browsers are usually the real limit. Name the wave and what lowered the number, and pass it to the gate as `--max-writers`;
 - the branch model, and where tickets and documents will be published;
 - the **mandate** you ask for, sized to the plan: `commit` for any branch work, `push` and `open-pr` for a pull request, `tracker-write` to keep the tickets current, `merge` only on `trunk`, `companion-agents` only where the human has shown they want them;
 - what the host's own permission prompts will still interrupt.

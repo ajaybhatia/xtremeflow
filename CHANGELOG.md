@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 - 2026-12-24
+
+- **Fewer agents and lower models by default.** At normal risk the session writes the change itself and one fresh reviewer reads the diff. Implementer and lead agents are for high risk, parallel work when you ask for speed, or a fresh context. Testing stays independent, and QA at high risk stays on the strong tier. At high risk the other roles no longer move up one tier: the builder runs on the workhorse tier, code and security review on strong instead of frontier. Normal-risk review runs on the workhorse tier; security review runs at high effort instead of extra high. An improvement applied after an approval at normal risk is not reviewed again.
+- Reviewers and testers keep scratch files in a folder of their own and never delete by pattern (#17).
+- A fix after an approval is reviewed again. A first comparison, three small tasks, one run each, on a build just before the release: about half the cost of 1.6.0 and still about 12 times plain Claude Code, with every hidden check passed by all three.
+- Each ticket starts with a fresh context where the host allows it, no polling, and a ticket template detailed enough for a cheaper model. If you use role agents that the activation wrote, run it again with `--host`.
+
 ## 1.6.0 - 2026-12-24
 
 - **The number of tickets built at the same time comes from the plan.** The launch package proposes it from the widest wave of tickets, lowered to what your machine can carry, and gives the reason. A ticket that waits only for this limit is reported to you once.

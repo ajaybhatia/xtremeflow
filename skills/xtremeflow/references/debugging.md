@@ -38,7 +38,7 @@ Steps 1 to 3 change nothing in the repository and need no state. Now triage (`SK
 
 ## 5. Fix, inside the loop
 
-The ticket's worker gets the root cause and the reproduction in its contract:
+Whoever builds the ticket works from the root cause and the reproduction (a worker gets both in its contract):
 
 1. Turn the reproduction into a test that fails.
 2. Make the smallest change that removes the cause. A retry, a sleep, a broader `catch` or a null check that only silences the symptom is not a fix.
