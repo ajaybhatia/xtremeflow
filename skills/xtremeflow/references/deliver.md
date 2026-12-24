@@ -87,6 +87,21 @@ xf review <id> approve|changes --by "<reviewer, model>" --note "<blocking findin
 
 `changes` is any report that leaves something blocking: a reviewer's CHANGES REQUIRED, a QA engineer's DEFECTS, a security finding of Critical or High. A reviewer's BLOCKED is no verdict and no fix cycle: give it what it says is missing and dispatch the review again.
 
+With `changes`, add `--cause <word,word>`: one word for each blocking finding, by what was behind it, and the same word again when it repeats. When the verdict is `changes` only because a check was not run, leave `--cause` out.
+
+| Cause | The finding is there because |
+|---|---|
+| `criteria-missed` | An acceptance criterion was not met or misread |
+| `edge-case` | An input, state or order of events was not thought of |
+| `unsafe-delete` | Something could be deleted or overwritten that must stay |
+| `untrusted-input` | Text or data from outside was trusted |
+| `wrong-api` | A library, tool or interface was used as it does not work |
+| `test-gap` | Behaviour that matters has no test that would fail |
+| `brittle-test` | A test fails, or passes, for a reason that is not the code |
+| `file-claim` | The plan gave the ticket the wrong files, or two tickets the same ones |
+| `environment` | The machine, the setup or a service was behind it |
+| `other` | None of these. Do not stretch one to fit |
+
 **A run can clear a finding of `xf-qa`** that its tests hold whole. It commits them first; you run them with `xf-run` on a clean tree at that commit, then record:
 
 ```text

@@ -49,7 +49,7 @@ xf evidence show --ticket T-01
 
 The diff stays inside the ticket's files and criteria. On high risk `xf-qa` goes first, its tests committed and recorded with `xf-run`. Then dispatch `xf-reviewer`, on high risk with `xf-security` beside it. They get the ticket, both commits and the evidence table, not the author's report. Another type of ticket: `references/deliver.md`, Review, and `references/verification.md`.
 
-BLOCKED, a red check, a finding, an improvement worth making: `references/deliver.md`, Verify and Decide. A disk that is full: `references/orchestration.md`, Disk space.
+BLOCKED, a red check, a finding, an improvement worth making: `references/deliver.md`, Verify, Review (a finding is recorded with its `--cause`) and Decide. A disk that is full: `references/orchestration.md`, Disk space.
 
 ## 4. Close
 
@@ -70,6 +70,7 @@ git merge --no-edit xf/<slug>     or merge the pull request and pull
 xf-run --ticket T-01 --label <check> -- <command>     again, on the merged head
 git branch -d xf/<slug>
 xf set-status done
+xf retro --slug <slug>     show it to the human: a report, no instruction
 ```
 
 A checkout that is not clean would put their edits into the last check. Merge and check in a worktree (`git worktree add <dir> <base>`), with `--cwd <dir>` on the check. The branch stays until they switch. Git refuses the worktree while the checkout is on `<base>`: leave the merge to them.
