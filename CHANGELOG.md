@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 - 2026-12-24
 
 - **The number of tickets built at the same time comes from the plan.** The launch package proposes it from the widest wave of tickets, lowered to what your machine can carry, and gives the reason. A ticket that waits only for this limit is reported to you once.
-- **The limits you approve are the ones in force.** `xf gate open launch` takes `--max-writers` and `--max-fix-cycles`, and your approval sets them. Until now an approval in a terminal with `xf confirm` always kept the old numbers, and one in the chat kept them unless the agent repeated the new ones. An approver who answers while you are away can lower them, never raise them.
+- **The limits you approve are the ones in force.** `xf gate open launch` takes `--max-writers` and `--max-fix-cycles`, and your approval sets them. Until now an approval in a terminal with `xf confirm` always kept the old numbers, and one in the chat kept them unless the agent repeated the new ones. An approver who answers while you are away can lower them, never raise them. `xf away report` tells you if one did.
 - `xf next` gives `writer limit reached` only for tickets that a higher limit would start. One that shares files with such a ticket now says so.
 
 ## 1.5.0 - 2026-12-24
