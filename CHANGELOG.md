@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 - 2026-12-25
+
+- The cost comparison with plain Claude Code is in [`bench/cost/`](bench/cost/README.md): tasks, hidden checks, runner and every result. Nothing in the skill behaves differently.
+
 ## 1.7.0 - 2026-12-24
 
 - **Fewer agents and lower models by default.** At normal risk the session writes the change itself and one fresh reviewer reads the diff. Implementer and lead agents are for high risk, parallel work when you ask for speed, or a fresh context. Testing stays independent, and QA at high risk stays on the strong tier. At high risk the other roles no longer move up one tier: the builder runs on the workhorse tier, code and security review on strong instead of frontier. Normal-risk review runs on the workhorse tier; security review runs at high effort instead of extra high. An improvement applied after an approval at normal risk is not reviewed again.
