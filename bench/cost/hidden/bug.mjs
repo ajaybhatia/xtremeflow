@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
+import { changed, check, done, repo, tests } from './lib.mjs';
+const { cartTotal, invoice } = await import(pathToFileURL(path.join(repo, 'src/pricing.js')));
+check('the reported cent, no discount', () => assert.equal(cartTotal([{ price: 4.35, qty: 1 }]), 4.35));
+check('the reported cent, with discount', () => assert.equal(cartTotal([{ price: 0.29, qty: 100 }], 0), 29));
+check('invoice total has whole cents', () => { const { total } = invoice([{ price: 0.1, qty: 1 }, { price: 0.2, qty: 1 }]); assert.equal(total, 0.3); });
+check('shop and invoice agree on many rows', () => { const lines = [{ price: 0.35, qty: 1 }, { price: 0.35, qty: 1 }, { price: 0.35, qty: 1 }]; assert.equal(invoice(lines, 10).total, cartTotal(lines, 10)); });
+check('a regression test was added', () => assert.ok(changed().some((f) => /test/.test(f))));
+check('tests pass', tests);
+done();

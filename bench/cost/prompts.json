@@ -1,0 +1,6 @@
+{
+ "typo": "There is a typo in the README: \"instal\". Fix it.",
+ "bug": "Customers report that their total in the web shop is sometimes a cent off, for example one piece at 4.35 comes to 4.34. The back office also says that invoices with a discount do not always match what the shop charged. Please fix it.",
+ "feature": "Add `shelf import <file>`: it reads a CSV file with the columns sku, name, qty and price, and puts the rows into the stock. A sku we already have is updated. The files come from Excel. If any row is bad, nothing may be imported.",
+ "export": "Add `GET /api/users/:id/orders.csv`: the customer's orders as a CSV download with the columns id, item, qty, total and created. Support will open these files in Excel."
+}
