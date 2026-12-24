@@ -827,6 +827,9 @@ function close(state, gate, { approved, allows, limits, ...answer }) {
   Object.assign(gate, { status: approved ? 'approved' : 'rejected', link: null, ...answer, at: now() });
   const lines = [`${gate.id}: ${gate.status} by ${gate.by} (${howSure(gate.checked)})`];
   if (gate.kind === 'launch' && approved) {
+    // The human who comes back is told, since the lower limit stays.
+    const { maxWriters, maxFixCycles } = state.mandate;
+    if (gate.proxy && (limits.maxWriters < maxWriters || limits.maxFixCycles < maxFixCycles)) gate.lowered = `writers ${maxWriters} to ${limits.maxWriters}, fix cycles ${maxFixCycles} to ${limits.maxFixCycles}`;
     state.mandate = { allows, ...limits, approvedBy: gate.by, approvedAt: gate.at, ...(gate.proxy && { until: gone(state).until }) };
     lines.push(mandateLine(state.mandate));
   }
@@ -1318,7 +1321,7 @@ function awayReport(state) {
     '',
     ...state.aways.filter((away) => away.from >= from).map((away) => `${away.by}, ${away.from} to ${away.ended ?? away.until}, leaving ${away.allows.join(', ') || 'no outward action'}: "${away.message}"`),
     ...section('Waiting for you', state.gates.filter((g) => g.status === 'open').map((g) => `${g.id} ${g.kind}: ${g.question}${g.recommend ? ` Recommendation: ${g.recommend}` : ''}${g.held ? ` Held by the approver: ${g.held}` : ''}`)),
-    ...section('Gates closed', state.gates.filter((g) => since(g.at)).map((g) => `${g.id} ${g.kind}: ${g.question} ${g.status} by ${g.by}${g.checked ? '' : ' (not checked)'}: ${g.note}`)),
+    ...section('Gates closed', state.gates.filter((g) => since(g.at)).map((g) => `${g.id} ${g.kind}: ${g.question} ${g.status} by ${g.by}${g.checked ? '' : ' (not checked)'}: ${g.note}${g.lowered ? ` Limits lowered: ${g.lowered}` : ''}`)),
     ...section('Decided by the orchestrator', state.decisions.filter((d) => since(d.at)).map((d) => `${d.decision}: ${d.why}`)),
     ...section('Tickets', [...tickets('accepted', 'accepted'), ...tickets('blocked', 'parked'), ...tickets('dropped', 'dropped')]),
   ].join('\n');

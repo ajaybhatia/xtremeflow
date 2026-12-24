@@ -48,7 +48,7 @@ To correct or extend an away, ask again: the answer to the new terms replaces th
 
 | Gate | By proxy |
 |---|---|
-| `launch` | Yes, for actions the human left. The gate can lower the limits on writers and fix cycles, not raise them |
+| `launch` | Yes, for actions the human left. The gate can lower the limits on writers and fix cycles, not raise them. Never lower the writers below those at work: `xf check` fails until enough of them finish. A lowered limit stays after the return, and `xf away report` names it |
 | `scope`, `design` | Yes |
 | `quality` | One more fix cycle for a ticket, once |
 | `ship`, `one-way-door`, `security`, `spend`, `outward`, `production` | Never |

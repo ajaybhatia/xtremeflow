@@ -332,6 +332,7 @@ test('an approver cannot raise a limit, whatever the launch gate asks for', () =
   leave(r, talk, 'commit');
   patch(r, (s) => (s.gates[0].limits = { maxWriters: 9, maxFixCycles: 9 }));
   assert.match(r.ok(...rule(r, talk, 'G-01', 'APPROVE', { allow: 'commit' })), /mandate: commit \| writers <= 3 \| fix cycles <= 2\n/);
+  assert.doesNotMatch(r.ok('away', 'report'), /Limits lowered/);
 });
 
 test('while the human is away an approver takes the work from launch to a ready pull request', () => {
@@ -343,6 +344,7 @@ test('while the human is away an approver takes the work from launch to a ready 
   assert.equal(launch.proxy, true);
   assert.equal(mandate.approvedBy, 'xf-approver for ajay');
   assert.deepEqual([mandate.maxWriters, mandate.maxFixCycles], [1, 2], 'an approver lowers a limit and raises none');
+  assert.match(r.ok('away', 'report'), /G-01 launch: .* approved by xf-approver for ajay: .* Limits lowered: writers 3 to 1, fix cycles 2 to 2\n/);
   assert.equal(mandate.until, away.until);
   assert.match(r.ok('status'), /approved by xf-approver for ajay, until 2/);
 
