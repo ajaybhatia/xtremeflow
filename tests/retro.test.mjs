@@ -40,15 +40,15 @@ test('retro counts findings by cause, and names those without one', () => {
   pass(r, 'T-1');
   r.ok('ticket', 'set', 'T-1', 'accepted');
   reviewing(r, 'T-2');
-  changes(r, 'T-2', 'edge-case,environment', 'xf-reviewer [opus]');
-  changes(r, 'T-2', 'file-claim,file-claim', 'xf-qa');
+  changes(r, 'T-2', 'edge-case,file-claim', 'xf-reviewer [opus]');
+  changes(r, 'T-2', 'environment,environment', 'xf-qa');
 
   const { causes, tickets } = retro(r);
   assert.deepEqual(causes, [
     { cause: 'edge-case', findings: 2, tickets: ['T-1', 'T-2'], foundBy: ['xf-qa', 'xf-reviewer'], preventer: 'builder' },
     { cause: 'test-gap', findings: 3, tickets: ['T-1'], foundBy: ['xf-qa'], preventer: 'builder' },
-    { cause: 'file-claim', findings: 2, tickets: ['T-2'], foundBy: ['xf-qa'], preventer: 'orchestrator' },
-    { cause: 'environment', findings: 1, tickets: ['T-2'], foundBy: ['xf-reviewer'], preventer: 'orchestrator' },
+    { cause: 'environment', findings: 2, tickets: ['T-2'], foundBy: ['xf-qa'], preventer: 'orchestrator' },
+    { cause: 'file-claim', findings: 1, tickets: ['T-2'], foundBy: ['xf-reviewer'], preventer: 'orchestrator' },
   ], 'the cause on the most tickets first, then the one with the most findings');
   assert.deepEqual(tickets.map((t) => [t.ticket, t.fixCycles, t.changes, t.uncaused]), [['T-1', 1, 2, 1], ['T-2', 0, 2, 0], ['T-3', 0, 0, 0]]);
   const text = r.ok('retro');
@@ -130,7 +130,8 @@ test('retro reads a state of an earlier version', () => {
   assert.match(r.ok('retro'), /^\| T-1 \| not recorded \| 0 \| 0 \| not known \|$/m);
 });
 
-// A session in this repository, with agents given as the ticket they name; each spends ten tokens, as the session does.
+// A session in this repository, with agents given as the ticket they name; each spends ten tokens, as the session does,
+// and the first is of another role than the rest.
 function worked(r, ...tickets) {
   const cwd = fs.realpathSync(r.dir);
   const talk = session();
@@ -140,7 +141,7 @@ function worked(r, ...tickets) {
   const agents = path.join(file.replace('.jsonl', ''), 'subagents');
   fs.mkdirSync(agents, { recursive: true });
   fs.writeFileSync(file, lines('go'));
-  tickets.forEach((id, i) => fs.writeFileSync(path.join(agents, `agent-${i}.jsonl`), lines(`${id}: build`)));
+  tickets.forEach((id, i) => fs.writeFileSync(path.join(agents, `agent-${i}.jsonl`), lines(`${id}: ${i ? 'xf-reviewer' : 'xf-implementer'}`)));
   return path.dirname(file);
 }
 
