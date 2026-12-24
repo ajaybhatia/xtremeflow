@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Fewer agents and lower models by default.** At normal risk the session writes the change itself and one fresh reviewer reads the diff. Implementer and lead agents are for high risk, parallel work when you ask for speed, or a fresh context. Testing is as independent as before. Normal-risk review runs on the workhorse tier; security review runs at high effort instead of extra high. An improvement applied after an approval at normal risk is not reviewed again.
+- **Fewer agents and lower models by default.** At normal risk the session writes the change itself and one fresh reviewer reads the diff. Implementer and lead agents are for high risk, parallel work when you ask for speed, or a fresh context. Testing stays independent, and QA at high risk stays on the strong tier. At high risk the other roles no longer move up one tier: the builder runs on the workhorse tier, code and security review on strong instead of frontier. Normal-risk review runs on the workhorse tier; security review runs at high effort instead of extra high. An improvement applied after an approval at normal risk is not reviewed again.
 - Reviewers and testers keep scratch files in a folder of their own and never delete by pattern (#17).
 - Each ticket starts with a fresh context where the host allows it, no polling, and a ticket template detailed enough for a cheaper model. If you use role agents that the activation wrote, run it again with `--host`.
 

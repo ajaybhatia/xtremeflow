@@ -267,7 +267,7 @@ The rules above are not left to the agent's memory. A small script, `xf`, holds 
 
 - no delivery before the launch gate is approved by a named person, or by the approver you left in charge;
 - no ticket starts before its dependencies are accepted, or while another ticket holds the same files;
-- no ticket is accepted until its checks have passed and its reviewers have approved the code as it now stands. Proof from before a fix does not count;
+- no ticket is accepted until its checks have passed and its reviewers have approved the code as it now stands (one exception: at normal risk, an improvement the reviewer wrote out may be applied after its approval, with the checks run again). Proof from before a fix does not count;
 - no high-risk `build` or `ops` ticket is accepted without a passing verdict from QA, the reviewer and security, unless you waive one at a gate;
 - no reviewer's objection is set aside except by you, at a gate that was opened after that objection;
 - no more than two fix cycles on a ticket without your say. While you are away, the approver can add one;

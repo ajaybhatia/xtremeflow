@@ -33,7 +33,7 @@ xf gate resolve <id> --approved --by <name> --allow <the actions they approved> 
 git switch -c xf/<slug>
 ```
 
-Then, at normal risk, write it yourself and commit.
+Then, at normal risk, write it yourself, and commit when the mandate has `commit`.
 
 Edits of your own from a Quick start: commit them on the new branch and run the baseline in a temporary worktree of `<base>`. `<sha>` stays the commit before them: they are reviewed too. Any other dirty tree, a red baseline or `tracker-write` in the mandate: `references/deliver.md`, Before the first pass. In a worktree, every `xf-run` before the merge takes `--cwd <worktree>`: without it the check tests the human's checkout. There `git worktree remove <worktree>` comes before `git branch -d` (ignored files: `references/deliver.md`, Accept). A mandate without `commit`: `references/gates.md`, The mandate.
 

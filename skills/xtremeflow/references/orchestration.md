@@ -7,7 +7,7 @@ Dispatch only what `SKILL.md` calls for: `qa` and `e2e` tickets, high-risk work,
 | Role | Agent | Tickets | Writes | Tier and effort |
 |---|---|---|---|---|
 | Implementer | `xf-implementer` | High-risk or parallel `build`, `ops`, `docs`, security fixes | Code and tests | workhorse, medium |
-| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` and `ops` tickets before their review | Tests only | workhorse, medium |
+| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` and `ops` tickets before their review | Tests only | workhorse, medium; high risk: strong, high |
 | E2E engineer | `xf-e2e` | `e2e` | Tests only | workhorse, medium |
 | Reviewer | `xf-reviewer` | The reviews that `references/deliver.md` (Review) assigns it | Nothing | workhorse, high; high risk: strong, high |
 | Security reviewer | `xf-security` | `security` reviews, and the reviews that table assigns it | Nothing | strong, high |
@@ -75,7 +75,7 @@ A fresh worktree has no dependencies, build output or environment file: the setu
 - **The report is the interface.** A report that lacks something goes back; the transcript stays unread.
 - **`xf-run` keeps check output out of your context.** Open a log only for the failure you are diagnosing.
 - **`xf status --json` is your memory.** After a compaction or a long pause, read it.
-- **One ticket per session** (`references/deliver.md`, Report). Seen once, on one host: about 224,000 tokens a call before a clear, 89,000 after it with the next ticket loaded.
+- **One ticket per context**, and the loop goes on by itself (`references/deliver.md`, Report). Seen once, on one host: about 224,000 tokens a call before a clear, 89,000 after it with the next ticket loaded.
 - **`xf usage`** estimates tokens by role and ticket on Claude Code, so begin each dispatch's description with the ticket's id.
 
 ## Disk space

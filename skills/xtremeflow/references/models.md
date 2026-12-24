@@ -7,7 +7,7 @@ Use the lowest model and effort that keep the quality. Roles name a **tier**. Th
 | Docs, search, mechanical edits | fast, low |
 | Building, QA, E2E, orchestrating, including most high-risk builds | workhorse, medium |
 | Review at normal risk | workhorse, high |
-| Code and security review at high risk, design of a risky part | strong, high |
+| QA, code review and security review at high risk, design of a risky part | strong, high |
 | Building what cannot be specified in advance: the ticket says why | strong, high |
 
 The **frontier** tier, and effort above `high`, only when the human asks.
@@ -35,7 +35,7 @@ Activation writes the Claude Code aliases and the Codex ids from `assets/hosts.j
 ## Rules
 
 - **The ceiling comes first.** `.xtremeflow/brief.md` (Team limits) records the highest model and effort the team allows, if it has stated one. Every role stays within it: use the highest allowed, and say so in the completion report.
-- **Every dispatch passes model and effort**: the ticket's for its build, reviews and second fix round, and the table's where it records none. Where the host takes them only from the agent file, say at the Launch gate that the ticket's values cannot apply, and on high risk ask the human to raise the reviewer's file.
+- **Every dispatch passes model and effort**: the ticket's for its build, reviews and second fix round, and the table's where it records none. Where the host takes them only from the agent file, say at the Launch gate that the ticket's values cannot apply, and ask the human to raise the reviewer's file on high risk, and whenever the session that builds runs on a stronger model than that file names.
 - **A review is never weaker than the build**, by the model that actually built it. When the ceiling caps the reviewer, the builder goes no higher. Nothing lowers `xf-approver`.
 - **A different model reviews better.** With two model families or a mandated companion agent, review on the other.
 - **Failed once, the same model. Twice, one tier up**, with every finding so far.

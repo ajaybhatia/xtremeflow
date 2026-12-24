@@ -77,7 +77,7 @@ Your own committed work goes to `in-review` and item 4. When a worker reports:
 | `ops` | `xf-reviewer`, with a dry run or a plan output recorded as evidence. High risk: first `xf-qa`, which proves the change and its rollback from the criteria, then `xf-reviewer` and `xf-security` on the result |
 | `docs` | You, when a worker wrote it; otherwise `xf-reviewer` |
 
-A reviewer gets a contract with the ticket, the design paragraphs the change must follow, the base and head commits, the recorded evidence table and the skill directory. It gets no history: no report, reasoning or conversation.
+A reviewer gets a contract with the ticket, the design paragraphs the change must follow, the base and head commits, the recorded evidence table and the skill directory. It gets no history: no report, reasoning or conversation. On a second look it also gets the findings of its role and the commit they were made at.
 
 A `security` ticket that is a review has no diff and needs no branch: start and accept it with `xf ticket set`. Its Verify records the audit and the scans with `xf-run`. Its report is the review: record the verdict with `xf review`. Each CRITICAL or HIGH finding becomes a fix ticket or a `security` gate. The review ticket stays `in-review` until they are settled; then `xf-security` checks the fixes, and its new verdict is recorded.
 
@@ -120,7 +120,7 @@ You rule on every item.
 | Outcome | Action |
 |---|---|
 | Checks green, a passing verdict from every reviewer (APPROVE, PROVEN, PASS), every improvement applied or answered | Accept |
-| A red check, a blocking finding, or an improvement worth making | `xf ticket set <id> in-progress --note "<summary>"`, then one fix round with all of them: yours, or where a worker built it, a fresh worker's (the contract's "For a fix cycle"; the first one only when its history matters). Verify again. Only reviewers who asked for changes, or whose high-risk verdict the change voids, look again, at what changed since their verdict |
+| A red check, a blocking finding, or an improvement worth making | `xf ticket set <id> in-progress --note "<summary>"`, then one fix round with all of them: yours, or where a worker built it, a fresh worker's (the contract's "For a fix cycle"; the first one only when its history matters). Verify again, then review again: `xf` counts no verdict from before the round, so never record an old one anew. Normal risk: `xf-reviewer` looks again, also when it had approved. High risk: all three roles do (a run may clear a finding of `xf-qa`, Review above). Each reads what changed since its last verdict |
 | Only improvements, after an APPROVE at normal risk | Apply them as written and rerun the checks; the ticket stays `in-review`. Anything beyond what the reviewer wrote is a fix round |
 | A `qa`, `e2e` or `security` ticket found a defect in code that another ticket delivered | The finding ticket keeps its failing test and stays `in-review`. The fix goes to the ticket that owns the code: `xf ticket reopen <owner> --note "<defect>"`, or a new `build` ticket when none owns it. When the fix is accepted, rerun the finding ticket's checks under the same labels. This costs the finding ticket no fix cycle |
 | An improvement you decline | One line of reason in the evidence comment. Decline for cause only: out of scope, wrong, or costlier than its gain |
@@ -185,7 +185,7 @@ The integrated branch went red after a merge:
 3. A small fix goes forward through the ticket's worker (`xf ticket set <id> in-progress --note "..."`). Otherwise revert the merge and return the ticket. On its branch, first merge the integration branch in and revert the revert there, then fix: git merges only what is new, so without this the first work is missing and nothing says so.
 4. Green again: resume.
 
-A ticket accepted earlier that turns out to be wrong comes back with `xf ticket reopen <id> --note "<what was wrong>"`. Dispatch it again from step 1 of Dispatch, on a new branch, and reopen it in the tracker. The reopening draws on its fix-cycle budget.
+A ticket accepted earlier that turns out to be wrong comes back with `xf ticket reopen <id> --note "<what was wrong>"`. Dispatch it again from step 1 of Build, on a new branch, and reopen it in the tracker. The reopening draws on its fix-cycle budget.
 
 ## Stopping
 
