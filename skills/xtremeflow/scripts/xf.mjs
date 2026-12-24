@@ -1442,9 +1442,9 @@ const commands = {
       const claimed = (x) => (!SETTLED.includes(x.status) && overlap(x, t)) || x.released?.some((claim) => claim.at >= since && overlap(claim, t));
       const from = since && (action === 'add' || (action === 'edit' && opts.files !== undefined)) ? s.tickets.filter((x) => x !== t && claimed(x)) : [];
       t.risk = RISK.findLast((risk) => from.some((x) => x.risk === risk) || t.risk === risk) ?? t.risk;
-      const own = t.reviews;
-      t.reviews = Math.max(own, ...from.map((x) => x.reviews));
-      if (t.reviews > own) t.carried = (t.carried ?? 0) + t.reviews - own; // They count for the limit, and are no work of its own.
+      const before = t.reviews;
+      t.reviews = Math.max(before, ...from.map((x) => x.reviews));
+      if (t.reviews > before) t.carried = (t.carried ?? 0) + t.reviews - before; // They count for the limit, and are no work of its own.
       for (const g of s.gates) if (g.status === 'open' && !holds(g, id) && from.some((x) => holds(g, x.id))) {
         g.blocks.push(id);
         (g.inherited ??= []).push(id);
@@ -1772,11 +1772,13 @@ const commands = {
     const state = read(root, slug);
     if (!process.env.CLAUDECODE) return say(opts.json ? asJson({ missing: 'xf cannot read the usage on this host' }) : 'xf cannot read the usage on this host: it knows only the transcripts of Claude Code, from inside a session');
     const { rows, skipped } = spent(root, state);
-    if (opts.json) return say(asJson({ estimate: true, since: state.created, weights: WEIGHT, rows, skipped }));
+    const until = CLOSED.includes(state.status) ? state.updated : undefined;
+    const span = `since ${state.created}${until ? ` until ${until}` : ''}`;
+    if (opts.json) return say(asJson({ estimate: true, since: state.created, until, weights: WEIGHT, rows, skipped }));
     if (skipped) say(`Not counted: ${skipped} file(s) that could not be read whole.`);
-    if (!rows.length) return say(`no usage since ${state.created} in the transcripts of this repository`);
+    if (!rows.length) return say(`no usage ${span} in the transcripts of this repository`);
     say([
-      `Tokens since ${state.created}, an estimate: from Claude Code's transcripts, every session in this repository included.`,
+      `Tokens ${span}, an estimate: from Claude Code's transcripts, every session in this repository included.`,
       '',
       '| Ticket | Role | Agents | Input | Cache write | Cache read | Output | Share of cost |',
       '|---|---|---|---|---|---|---|---|',
@@ -1791,7 +1793,7 @@ const commands = {
     const broken = [];
     const all = slugs(root).flatMap((slug) => {
       try {
-        return [read(root, slug)];
+        return [{ ...read(root, slug), slug }]; // A folder may have been copied or renamed.
       } catch (error) {
         if (slug === wanted) throw error;
         broken.push(error.message);
@@ -1820,7 +1822,7 @@ const commands = {
         '',
         'The causes are the orchestrator\'s reading of the reviews. A failed run may be a check that did its work.',
         'Fix cycles leave out one that was parked or dropped before its review. Versions up to 1.4.0 also counted those of tickets with the same files, while the human was away.',
-        ...(rows.length ? ['The rest of the cost is the orchestrator\'s, and that of agents that name no ticket.'] : []),
+        ...(rows.length ? ['The rest of the cost is the orchestrator\'s, and that of agents not matched to a ticket above.'] : []),
         ...(skipped ? [`Not counted in the cost: ${skipped} file(s) that could not be read whole.`] : []),
       ] : ['no initiative here to look back on']),
     ].join('\n'));

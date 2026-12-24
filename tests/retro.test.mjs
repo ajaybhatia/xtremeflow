@@ -101,6 +101,11 @@ test('retro covers every initiative here, closed ones too, or the one it is give
   assert.match(r.no('retro', '--slug', 'none'), /no initiative "none"/);
   assert.match(repo().ok('retro'), /^no initiative here to look back on/);
 
+  fs.cpSync(path.dirname(stateFile(r)), path.dirname(stateFile(r, 'copy')), { recursive: true });
+  assert.equal(retro(r, '--slug', 'demo').causes[0].findings, 1);
+  assert.deepEqual(retro(r, '--slug', 'copy').initiatives, ['copy'], 'by its folder');
+  fs.rmSync(path.dirname(stateFile(r, 'copy')), { recursive: true });
+
   fs.writeFileSync(stateFile(r), '{');
   assert.match(r.ok('retro'), /^Left out: cannot read .*demo.*\nLooking back on second$/m);
   assert.match(r.no('retro', '--slug', 'demo'), /cannot read/);
@@ -117,6 +122,14 @@ test('retro leaves out the fix cycles that a ticket took over while the human wa
   assert.equal(retro(r).tickets.at(-1).fixCycles, 0);
   r.ok('ticket', 'edit', 'T-9', '--files', 'src/api/y.ts');
   assert.equal(retro(r).tickets.at(-1).fixCycles, 0, 'taken over once');
+
+  // One cycle of its own on top of two reviews taken over, then one more from the same ticket.
+  patch(r, (s) => { s.tickets.at(-1).reviews = 4; });
+  assert.equal(retro(r).tickets.at(-1).fixCycles, 1);
+  patch(r, (s) => { s.tickets[0].reviews = 5; });
+  r.ok('ticket', 'edit', 'T-9', '--files', 'src/api/z.ts');
+  assert.equal(r.state().tickets.at(-1).reviews, 5);
+  assert.equal(retro(r).tickets.at(-1).fixCycles, 1);
 });
 
 test('retro reads a state of an earlier version', () => {
@@ -151,7 +164,7 @@ test('retro shows each ticket\'s share of the cost, and what it could not read',
   const dir = worked(r, 'T-1', 'T-1', 'T-2');
   assert.deepEqual(retro(r).tickets.map((t) => t.share), [0.5, 0.25, 0]);
   assert.match(r.ok('retro'), /^\| T-1 \| sonnet, medium \| 0 \| 0 \| 50\.0% \|$/m);
-  assert.match(r.ok('retro'), /The rest of the cost is the orchestrator's, and that of agents that name no ticket\.$/m);
+  assert.match(r.ok('retro'), /The rest of the cost is the orchestrator's, and that of agents not matched to a ticket above\.$/m);
   fs.mkdirSync(path.join(dir, 'long.jsonl'));
   assert.equal(retro(r).skipped, 1);
   assert.match(r.ok('retro'), /Not counted in the cost: 1 file\(s\)/);
@@ -165,6 +178,8 @@ test('retro charges a plan with nothing that was spent after it closed, or on th
   r.ok('init', 'second', '--title', 'Second', '+', 'ticket', 'add', 'T-1', '--title', 'One', ...SIZED);
   worked(r, 'T-1', 'T-1', 'T-1');
   assert.equal(retro(r, '--slug', 'demo').tickets[0].share, 0.5);
+  assert.match(r.ok('usage', '--slug', 'demo'), /^Tokens since \S+ until \S+, an estimate/);
+  assert.match(r.ok('usage', '--slug', 'second'), /^Tokens since \S+, an estimate/);
   assert.equal(retro(r, '--slug', 'second').tickets[0].share, 0.75);
   assert.deepEqual(retro(r).tickets.map((t) => t.share), [null, null, null, null], 'several at once are not told apart');
 
