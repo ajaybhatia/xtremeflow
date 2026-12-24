@@ -293,7 +293,7 @@ The checks themselves run through a second script, `xf-run`, which stays under y
 
 A third, `xf-ticket`, starts and finishes a ticket: branch, worktree, state, and on GitHub the assignee, the labels and the evidence comment. For several people it can claim tickets as `claim/` branches on your remote. It runs only git and `gh`, but it does change branches and write on GitHub, so allowing it is a bigger step than allowing `xf`.
 
-On Claude Code, `xf usage` estimates the tokens each role and ticket took. Between tickets the agent may tell you that it is a good moment to clear the session. That is safe until it starts the next ticket: a new session goes on from the saved state. It does not wait for you to do it.
+On Claude Code, `xf usage` estimates the tokens each role and ticket took. On any host, `xf retro` counts what went wrong: review findings by cause, and the fix cycles and failed runs of each ticket. It is a report for you, and changes nothing about how the agents work. Between tickets the agent may tell you that it is a good moment to clear the session. That is safe until it starts the next ticket: a new session goes on from the saved state. It does not wait for you to do it.
 
 ## What it adds to your repository
 

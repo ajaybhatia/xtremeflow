@@ -37,6 +37,19 @@ const WHERE = [...AGENT_SHELL, 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CONFIG_DIR', 'C
 const TRACK = ['standard', 'full'];
 const RISK = ['normal', 'high', 'critical'];
 const VERDICT = ['approve', 'changes', 'waived', 'cleared'];
+// What was behind a finding, in words that can be counted, and who could have prevented it.
+const CAUSE = {
+  'criteria-missed': 'builder',
+  'edge-case': 'builder',
+  'unsafe-delete': 'builder',
+  'untrusted-input': 'builder',
+  'wrong-api': 'builder',
+  'test-gap': 'builder',
+  'brittle-test': 'builder',
+  'file-claim': 'orchestrator',
+  environment: 'orchestrator',
+  other: 'not known',
+};
 // Who must have passed a build or ops ticket of high or critical risk.
 const HIGH_RISK_ROLES = ['xf-qa', 'xf-reviewer', 'xf-security'];
 const MOVES = {
@@ -101,6 +114,9 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
   next [--owner <name>] [--json]     tickets that may start now
              --owner: only those that the plan gives to that person. It says how many more could start and have no owner
   review <ticket> <${VERDICT.join('|')}> --by <reviewer> --note "<findings and rulings>"
+             changes: [--cause <word,word>], one word for each blocking finding, the same one again when it repeats:
+             ${Object.keys(CAUSE).slice(0, 6).join(', ')},
+             ${Object.keys(CAUSE).slice(6).join(', ')}
              waived sets aside a finding made since the work last started: add --gate <id>, a security or quality gate opened
              for this ticket after that reviewer's latest finding, which they approved
              changes --by xf-qa: when committed tests hold the whole finding, add --tests "<files, from the
@@ -149,6 +165,8 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              orchestrator's, and each agent's by role and by the ticket that its description, or else the first
              line of its prompt, names first. Read from Claude Code's transcripts; on another host it says it cannot
              it says how many files it could not read whole: what they hold is not counted, nor are the agents of such a session
+  retro [--json]                     what went wrong, counted: findings by cause, and each ticket's fix cycles and failed
+             runs next to its plan. Every initiative here, closed ones too, or the one that --slug names. It only reads
   context [--format antigravity]     summary of open initiatives, for session-start hooks
   guard [--format claude|codex|antigravity]   stop-hook: keep the delivery loop running
   sign                               pre-tool hook: keep other hands off the state
@@ -1165,7 +1183,7 @@ function evidenceTable(ticket, all) {
   const runs = of('run', 'label').map((e) => `| ${cell(e.label)} | \`${cell(e.cmd)}\` | ${e.exit === 0 ? 'pass' : `FAIL (exit ${e.exit})`} | ${(e.ms / 1000).toFixed(1)}s | ${e.sha}${e.dirty ? ' +uncommitted' : ''} |`);
   return [
     ...(runs.length ? ['| Check | Command | Result | Time | Commit |', '|---|---|---|---|---|', ...runs, ''] : []),
-    ...of('review', 'by').map((e) => `- Review by ${quiet(whose(e))}: ${e.verdict}${e.gate ? ` at gate ${e.gate}` : ''}.${e.text ? ` ${quiet(e.text)}` : ''}`),
+    ...of('review', 'by').map((e) => `- Review by ${quiet(whose(e))}: ${e.verdict}${e.gate ? ` at gate ${e.gate}` : ''}${e.causes ? ` (${tally(e.causes)})` : ''}.${e.text ? ` ${quiet(e.text)}` : ''}`),
     ...[...of('link'), ...of('note')].map((e) => `- ${e.label ? `${quiet(e.label)}: ` : ''}${/^https?:\S+$/.test(e.url) ? e.url : quiet(e.url ?? e.text)}`),
   ].join('\n').trimEnd();
 }
@@ -1202,6 +1220,31 @@ function sessions(root, since) {
     return { ...session(file), agent: (fs.existsSync(about) && parsed(load(about))) || {} };
   });
   return { all: [...own, ...agents], skipped };
+}
+
+// Words with how often each occurs: "edge-case x2, test-gap".
+const tally = (words) => [...new Set(words)].map((word) => [word, words.filter((w) => w === word).length]).map(([word, n]) => (n > 1 ? `${word} x${n}` : word)).join(', ');
+
+// What the evidence of these initiatives says went wrong. The first word of a verdict's --by is the role that found it.
+function lookedBack(states) {
+  const several = states.length > 1;
+  const name = (state, t) => (several ? `${state.slug} ${t.id}` : t.id);
+  const all = states.flatMap((state) => state.tickets.map((t) => ({ t, ticket: name(state, t), against: t.evidence.filter((e) => e.kind === 'review' && e.verdict === 'changes') })));
+  const found = all.flatMap(({ ticket, against }) => against.flatMap((e) => (e.causes ?? []).map((cause) => ({ cause, ticket, by: plain(e.by).split(/[ ,([]/)[0] }))));
+  const causes = Object.entries(CAUSE).map(([cause, preventer]) => {
+    const those = found.filter((f) => f.cause === cause);
+    return { cause, findings: those.length, tickets: [...new Set(those.map((f) => f.ticket))], foundBy: [...new Set(those.map((f) => f.by))], preventer };
+  }).filter((row) => row.findings).sort((a, b) => b.tickets.length - a.tickets.length || b.findings - a.findings);
+  const tickets = all.map(({ t, ticket, against }) => {
+    const failed = t.evidence.filter((e) => e.kind === 'run' && e.exit !== 0 && !against.some((f) => f.run === e.label && sameCommit(e.sha, f.commit)));
+    return {
+      ticket, type: t.type, status: t.status, model: t.model ?? null, effort: t.effort ?? null,
+      // It goes to review once without a fix; one that is being worked on again is in a cycle not yet reviewed.
+      fixCycles: Math.max(0, t.reviews - (t.status === 'in-progress' ? 0 : 1)),
+      changes: against.length, uncaused: against.filter((e) => !e.causes).length, failedRuns: failed.length,
+    };
+  });
+  return { causes, tickets };
 }
 
 // Tokens by who spent them. The transcript repeats a message, with its usage, for each of its blocks, and
@@ -1438,6 +1481,9 @@ const commands = {
       const outside = tests.find((file) => file === '.' || /^(\/|[a-z]:|\.\.(\/|$))/i.test(file));
       if (outside) fail(`--tests takes files from the repository's root, not "${outside}"`);
     }
+    if (opts.cause !== undefined && verdict !== 'changes') fail('--cause goes with changes: it names what was behind the findings');
+    const causes = list(opts.cause).map((word) => oneOf(word, Object.keys(CAUSE), 'a cause'));
+    if (opts.cause !== undefined && !causes.length) fail(`--cause takes one or more of: ${Object.keys(CAUSE).join(', ')}`);
     const source = {};
     if (opts['reported-by'] !== undefined || opts.ref !== undefined) {
       if (!oneLine('reported-by', opts['reported-by'] ?? '') || !/^[\w#!][\w#!./:=?&%~+-]{0,199}$/.test(opts.ref ?? '')) fail('--reported-by <who> and --ref <pull request> go together: who reports the verdict, and the number or address of the pull request it is on, such as "#34"');
@@ -1471,7 +1517,7 @@ const commands = {
         // Earlier versions recorded no directory: the root is what they were told to use.
         Object.assign(held, { tests, commit, run: opts.run, cmd: failed.cmd, dir: failed.dir ?? '' });
       }
-      t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, ...held, ...source, at: now() });
+      t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, ...(causes.length ? { causes } : {}), ...held, ...source, at: now() });
     });
     say(`${id}: ${verdict} by ${whose({ by: opts.by, ...source })}`);
   },
@@ -1735,6 +1781,29 @@ const commands = {
     ].join('\n'));
   },
 
+  retro({ root, opts }) {
+    const states = (opts.slug ? [resolveSlug(root, opts.slug)] : slugs(root)).map((slug) => read(root, slug));
+    if (!states.length) return say(opts.json ? asJson({ initiatives: [], causes: [], tickets: [] }) : 'no initiative here to look back on');
+    const { causes, tickets } = lookedBack(states);
+    // Two initiatives may use the same ticket id, so the cost is told apart only within one.
+    const costs = states.length === 1 && process.env.CLAUDECODE ? spent(root, states[0]).rows : [];
+    for (const row of tickets) row.share = costs.length ? costs.filter((cost) => cost.ticket === row.ticket).reduce((sum, cost) => sum + cost.share, 0) : null;
+    if (opts.json) return say(asJson({ initiatives: states.map((s) => s.slug), causes, tickets }));
+    const cell = (value) => plain(String(value)).replace(/[|\n]/g, ' ');
+    const table = (head, rows) => [head, head.map(() => '---'), ...rows.map((row) => row.map(cell))].map((row) => `| ${row.join(' | ')} |`);
+    const uncaused = tickets.filter((row) => row.uncaused);
+    const worked = tickets.filter((row) => row.changes || row.failedRuns || row.fixCycles || row.status !== 'todo');
+    say([
+      `Looking back on ${states.map((s) => s.slug).join(', ')}`,
+      '',
+      ...(causes.length ? table(['Cause', 'Findings', 'Tickets', 'Found by', 'Could have prevented it'], causes.map((row) => [row.cause, row.findings, `${row.tickets.length}: ${row.tickets.join(', ')}`, row.foundBy.join(', '), row.preventer])) : ['No finding has a cause on record.']),
+      ...(uncaused.length ? ['', `Without a cause: ${uncaused.reduce((sum, row) => sum + row.uncaused, 0)} verdict(s) that asked for changes, on ${uncaused.map((row) => row.ticket).join(', ')}.`] : []),
+      ...(worked.length ? ['', ...table(['Ticket', 'Planned', 'Fix cycles', 'Failed runs', 'Share of cost'], worked.map((row) => [row.ticket, [row.model, row.effort].filter(Boolean).join(', ') || 'not recorded', row.fixCycles, row.failedRuns, row.share === null ? 'not known' : `${(row.share * 100).toFixed(1)}%`]))] : []),
+      '',
+      'The causes are the orchestrator\'s reading of the reviews. A failed run may be a check that did its work.',
+    ].join('\n'));
+  },
+
   context({ root, opts }) {
     const print = (text) => say(opts.format === 'antigravity' ? JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }) : text);
     const problem = untrusted(root);
@@ -1832,7 +1901,7 @@ async function execute(call, exec) {
   const isHook = ['context', 'guard', 'sign'].includes(name);
   const problem = command !== commands.help && !isHook && untrusted(root);
   if (problem) fail(problem);
-  const needsSlug = command !== commands.help && !isHook && name !== 'init';
+  const needsSlug = command !== commands.help && !isHook && !['init', 'retro'].includes(name);
   await command({ root, pos, opts, rest, exec, slug: needsSlug ? resolveSlug(root, opts.slug) : undefined });
 }
 

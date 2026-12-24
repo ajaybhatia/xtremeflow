@@ -107,7 +107,7 @@ The human types the command, and Resume (`references/deliver.md`) picks the work
 
 A host's own permission prompts are separate from XtremeFlow's gates. A loop that should run unattended needs the host set so that routine commands do not prompt. That setting is the human's to make. Tell them at the Launch gate which prompts will interrupt the loop:
 
-- `xf` reads and writes `.xtremeflow/`. It also reads the host's conversation files: to check an answer, and, for `xf usage` on Claude Code, the transcripts of this repository's sessions and their agents, from which it prints token counts by role and ticket. It executes nothing, so allowing it cannot run a command. It does record approvals: see Checking an answer, above.
+- `xf` reads and writes `.xtremeflow/`. It also reads the host's conversation files: to check an answer, and, for `xf usage` and `xf retro` on Claude Code, the transcripts of this repository's sessions and their agents, from which it prints token counts by role and ticket. It executes nothing, so allowing it cannot run a command. It does record approvals: see Checking an answer, above.
 - `xf-run` executes the command it wraps. Allowing it allows everything, so it stays under the host's normal checks, in a sandbox, or in the host's auto mode.
 - `xf-ticket` runs only git and `gh`, but with them it makes and removes branches and worktrees and writes on GitHub. Allowing it is not the same as allowing `xf`.
 - git on the work branches and the tracker CLI, as far as the mandate goes.
