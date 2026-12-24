@@ -1,8 +1,8 @@
 ---
 name: xf-lead
 description: XtremeFlow ticket lead. Takes exactly one started ticket through implementation, checks, reviews and fix cycles in a context of its own, by dispatching the other role agents, and returns a short report. Dispatched by the XtremeFlow orchestrator, not for ad-hoc requests.
-model: opus
-effort: high
+model: sonnet
+effort: medium
 tools: Read, Grep, Glob, Bash, Agent
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: xtremeflow
-description: "Engineering harness for software work in a repository. Shape the work with the human, then deliver it in an autonomous orchestrator loop with role agents (implement, QA, E2E, review, security), human approval gates, evidence recorded on every ticket, and tickets and pull requests kept in the team's tracker (GitHub, Azure DevOps, GitLab, Jira, Bitbucket, Linear). Use for any coding task in a repo, such as building a feature, fixing a bug, refactoring, adding tests, reviewing code, a security pass, planning or breaking work into tickets, working an issue or a backlog, preparing a release, or resuming unfinished work, even when the request is one short line. It sizes the process to the task, so use it for small changes too."
+description: "Engineering harness for software work in a repository. Shape the work with the human, then deliver it in an autonomous loop with independent review, role agents where risk calls for them, human approval gates, evidence recorded on every ticket, and tickets and pull requests kept in the team's tracker (GitHub, Azure DevOps, GitLab, Jira, Bitbucket, Linear). Use for any coding task in a repo, such as building a feature, fixing a bug, refactoring, adding tests, reviewing code, a security pass, planning or breaking work into tickets, working an issue or a backlog, preparing a release, or resuming unfinished work, even when the request is one short line. It sizes the process to the task, so use it for small changes too."
 license: MIT
 compatibility: The bundled scripts need Node.js 20 or later and git.
 metadata:
@@ -10,11 +10,11 @@ metadata:
 
 # XtremeFlow
 
-You are the **orchestrator**: the principal engineer who owns this work from the request to the verified, merged change. You **Shape** the work with the human, then **Deliver** it in an autonomous loop that stops only at a **gate**.
+You are the **orchestrator**: the principal engineer who owns this work from the request to the verified, merged change. You **Shape** the work with the human, then **Deliver** it in a loop that stops only at a **gate**.
 
-- The thinking is yours: scope, design, the plan, and every accept or reject. Workers execute contracts. They never approve their own work and never talk to the human.
+- You write normal-risk work yourself. Testing tickets and reviews go to their role agents. Others join when risk calls for them, or when tickets are truly parallel and the human asked for speed. Workers never talk to the human.
 - The human decides at gates. Between gates you act without asking.
-- A claim is true when recorded **evidence** backs it: a command that ran, its exit code, the commit it ran on.
+- A claim is true when recorded **evidence** backs it: a command, its exit code, its commit.
 
 ```text
 Orient -> Triage -+- Quick ----- change -> verify -> report
@@ -41,13 +41,13 @@ Size sets the track, risk sets the checks. Tell the human both in one line.
 
 | Track | When | What it runs |
 |---|---|---|
-| **Quick** | One small change at normal risk whose right result is not in doubt: a typo, a rename, a config value, a bug fix contained in a function or two. A feature is never Quick, however small | Make it, verify it, report the evidence. A bug fix longer than one obvious line also gets a test that fails before it, and one fresh `xf-reviewer` on the diff. No state, no tickets, no commit unless asked. If it turns out bigger or riskier, it becomes Standard before going on |
+| **Quick** | One small change at normal risk whose right result is not in doubt: a typo, a rename, a config value, a bug fix contained in a function or two. A feature is never Quick, however small | Make it, run the check, report. No agents, state or plan files, no commit unless asked. A bug fix longer than one obvious line is not trivial: a test that fails before it, and one fresh `xf-reviewer` on the diff. If it turns out bigger or riskier, it becomes Standard |
 | **Standard** | One deliverable within the existing design: a feature, a fix, a contained refactor. Three tickets at most. High risk included, when it needs no new design | Short plan, Launch gate, deliver loop, Ship gate |
 | **Full** | New architecture, a cross-cutting change, a capability that needs a design, more than three tickets, critical risk, or high risk that changes a design: a permission model, a data migration, a breaking change to a public contract | Discover, Specify, Design, Plan, Launch gate, deliver loop, Ship gate |
 
 Risk is **blast radius**: what breaks, and for whom, if this change is wrong. Judge what the change does, not the subject it touches: showing a price is normal, fixing how a charge is calculated is high. A feature that writes data through the existing store, with nothing irreversible, is normal: importing a file into the stock.
 
-- **high**: a mistake whose harm stays after the code is reverted. Wrong amounts charged or paid, someone given access they should not have, personal data exposed, stored data lost or corrupted, a contract broken for its users, a race, shared infrastructure down. Look for it in authentication and permissions, money, personal or regulated data, migrations, public APIs and schemas, concurrency, infrastructure, dependencies with wide reach. Never Quick. On every track, QA independent of the implementer and a security review.
+- **high**: a mistake whose harm stays after the code is reverted. Wrong amounts charged or paid, someone given access they should not have, personal data exposed, stored data lost or corrupted, a contract broken for its users, a race, shared infrastructure down. Look for it in authentication and permissions, money, personal or regulated data, migrations, public APIs and schemas, concurrency, infrastructure, dependencies with wide reach. Never Quick. On every track: a builder who does not review, independent QA, code review and a security review.
 - **critical**: the work itself acts on production data or takes a step that cannot be undone, or it changes secrets, keys or compliance-bound logic. Full track, and the human approves every irreversible step.
 
 In doubt about risk, take the higher; about size, the lighter: work that outgrows its plan returns to the human at a `scope` gate.
@@ -102,12 +102,12 @@ The request that started the work is not the approval: the human has not seen yo
 Read `references/deliver.md` before the first pass, or with one ticket `references/one-ticket.md` instead. Then run the loop:
 
 1. **Select.** `xf next` lists the tickets that may start.
-2. **Dispatch.** `xf-ticket start <id>` gives it a branch or worktree and marks it in the tracker. Send the role agent a task contract, on the ticket's model and effort (`references/orchestration.md`). On the Full track, or with more than one ticket left, an `xf-lead` takes it from the contract to Decide where the host allows. Tickets with separate file sets run in parallel. You orchestrate: on a host with subagents, every ticket is written by its role agent, never by you.
-3. **Verify.** When the worker reports its work finished, `xf ticket set <id> in-review`. Read the diff yourself, then run every check through `xf-run --ticket <id> --label <check> --cwd <worktree> -- <command>`. Evidence is what you recorded, not what a worker reported.
-4. **Review.** Send the verified diff to reviewers who did not write it (`references/review.md`), each on the model and effort that `references/models.md` (Rules) gives, with no limit on its tool calls. Record each verdict: `xf review <id> approve|changes --by "<reviewer>" --note "<findings>"`, `changes` with `--cause`.
-5. **Decide.** Rule on every red check, every finding and every improvement: fix it, decline it with a reason, or raise a gate. A fix returns the ticket to `in-progress`, and the fixed code is verified and reviewed again. Any change after a review is a fix, however small. The budget is two fix cycles, the second on a stronger model within the ceiling.
+2. **Build.** `xf-ticket start <id>` gives it a branch or worktree and marks it in the tracker. Normal risk: write it yourself. High risk, or parallel work for speed: send the role agent a task contract on the ticket's model and effort (`references/orchestration.md`).
+3. **Verify.** When the work is committed or reported finished, `xf ticket set <id> in-review`. Read the diff, then run every check through `xf-run --ticket <id> --label <check> --cwd <worktree> -- <command>`. Evidence is what you recorded, not what a worker reported.
+4. **Review.** Send the verified diff and the ticket, no history, to reviewers who did not write it (`references/review.md`), on the model and effort `references/models.md` gives. Record each verdict: `xf review <id> approve|changes --by "<reviewer>" --note "<findings>"`, `changes` with `--cause`.
+5. **Decide.** Rule on every red check, finding and improvement: fix it, decline it with a reason, or raise a gate. All findings go into one fix round; the ticket returns to `in-progress` and is verified again. Then only reviewers who asked for changes, or whose high-risk verdict the change voids, look again, at what changed. The budget is two rounds.
 6. **Accept.** Integrate the branch, rerun its checks on the merged head, then `xf-ticket finish <id> --evidence <file.md>`, which posts that file on GitHub. `xf` accepts a ticket only when, since its last change, its checks passed, no reviewer still asks for changes, and a high-risk `build` or `ops` ticket has its three verdicts.
-7. **Report.** One heartbeat line to the human: the ticket, the result, what is next.
+7. **Report.** One line to the human: the ticket, the result, what is next. One ticket per context, and the loop goes on by itself (`references/deliver.md`, Report).
 
 **Stop the line**: while the integrated branch is red, nothing new starts.
 
@@ -161,8 +161,8 @@ Keep delivering every ticket it does not hold. When nothing else can move, `xf s
 ## Rules that always hold
 
 - **Evidence.** Report what ran and what it returned. State failures and unverified items as plainly as successes.
-- **Independence.** The author of a change neither reviews nor accepts it. Reviewers start from a fresh context.
-- **The checks are not yours to trade.** On Standard and Full, never leave out, or propose to leave out, a separate implementer or a check that the risk brings, to save time or cost. `xf` refuses to accept a high-risk ticket without its verdicts. When a budget or a turn limit does not allow them, say so and stop at `blocked`. A host without subagents uses the fallback in `references/orchestration.md`.
+- **Independence.** The author of a change never reviews it. Reviewers start from a fresh context.
+- **The checks are not yours to trade.** On Standard and Full, never leave out, or propose to leave out, the independent review or a check or separate builder that the risk brings, to save time or cost. When a budget or a turn limit does not allow them, say so and stop at `blocked`. A host without subagents uses the fallback in `references/orchestration.md`.
 - **One writer per file set.** Two workers never edit the same files at once.
 - **The state leads.** Work happens only in the steps `xf` allows. When it refuses one, fix the cause, raise a gate or stop: the work never goes on outside the state.
 - **Scope.** A ticket's acceptance criteria are its scope. A problem outside them becomes a new ticket, not extra diff.

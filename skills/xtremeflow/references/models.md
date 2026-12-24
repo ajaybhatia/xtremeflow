@@ -1,24 +1,16 @@
 # Models and effort
 
-Spend intelligence where a mistake is expensive and save it where the work is mechanical. Roles name a **tier**. This file maps tiers to models.
-
-## Tiers
-
-| Tier | For |
-|---|---|
-| **fast** | Searching, summarising, docs, mechanical edits |
-| **workhorse** | Implementation, tests, E2E |
-| **strong** | Review, security, design, debugging, the second fix cycle |
-| **frontier** | Orchestrating Full-track or high-risk work, architecture, one-way doors |
-
-The default tier and effort of each role are in the table in `references/orchestration.md`. A ticket's author runs on the ticket's, chosen at Plan by the work and approved at the Launch gate:
+Use the lowest model and effort that keep the quality. Roles name a **tier**. This file maps tiers to models.
 
 | Work | Tier, effort |
 |---|---|
-| Authentication, permissions, personal data, secrets, integrations | strong, high |
-| An ordinary feature across layers | strong, medium |
-| Screens over an existing API, tests of existing behaviour | workhorse, medium |
-| Docs, wording, dependency bumps, lint fixes | fast or workhorse, low |
+| Docs, search, mechanical edits | fast, low |
+| Building, QA, E2E, orchestrating, including most high-risk builds | workhorse, medium |
+| Review at normal risk | workhorse, high |
+| Code and security review at high risk, design of a risky part | strong, high |
+| Building what cannot be specified in advance: the ticket says why | strong, high |
+
+The **frontier** tier, and effort above `high`, only when the human asks.
 
 ## Models by host
 
@@ -42,11 +34,9 @@ Activation writes the Claude Code aliases and the Codex ids from `assets/hosts.j
 
 ## Rules
 
-- **The ceiling comes first.** `.xtremeflow/brief.md` (Team limits) records the highest model and effort the team allows, if it has stated one. Every role stays within it, reviewers and the rises below included: use the highest allowed, and say so in the completion report.
-- **Every dispatch passes model and effort**: the values the ticket records for its build, its reviews and its second fix cycle, and the role's where it records none. Where the host takes them only from the agent file, say at the Launch gate that the ticket's values cannot apply.
-- **The reviewer is never weaker than the author.** A review on a lower tier than the implementation misses what the implementation got wrong. When the ceiling caps the reviewer, the author goes no higher than the reviewer. Nothing else lowers a reviewer or `xf-approver`; only mechanical work lowers another role.
-- **A different model reviews better.** Where the host offers two model families, or a companion agent is mandated, review on the other one.
-- **Escalate on the second fix cycle.** The same model with the same context will repeat the same mistake. Move the worker up one tier and give it every finding so far.
-- **The reviewer of a light ticket does not go down with it.**
-- **High risk moves every role default up one tier.**
-- **You, the orchestrator, run on the session's model.** For a Full-track or high-risk initiative that should be strong or frontier. If it is not, say so at the Launch gate.
+- **The ceiling comes first.** `.xtremeflow/brief.md` (Team limits) records the highest model and effort the team allows, if it has stated one. Every role stays within it: use the highest allowed, and say so in the completion report.
+- **Every dispatch passes model and effort**: the ticket's for its build, reviews and second fix round, and the table's where it records none. Where the host takes them only from the agent file, say at the Launch gate that the ticket's values cannot apply, and on high risk ask the human to raise the reviewer's file.
+- **A review is never weaker than the build**, by the model that actually built it. When the ceiling caps the reviewer, the builder goes no higher. Nothing lowers `xf-approver`.
+- **A different model reviews better.** With two model families or a mandated companion agent, review on the other.
+- **Failed once, the same model. Twice, one tier up**, with every finding so far.
+- **You build on the session's model.** A ticket that needs a stronger one, and the design of a risky part, go to a subagent on it.

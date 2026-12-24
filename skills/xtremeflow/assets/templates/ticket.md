@@ -6,24 +6,39 @@ Risk: <normal | high | critical>
 Depends on: <ids, or none>
 Tracker: <reference>
 
-## Why
+## Goal
 
-<One or two lines, naming the requirement it serves: R-n.>
-
-## Scope
-
-In: <what this ticket changes>
-
-Out: <what it must leave alone>
-
-## Acceptance criteria
-
-- [ ] AC-n.m <observable behaviour>
-- [ ] AC-n.m <only when the design's risk table names this ticket: what the mitigation does, observably> (K-n)
+<The outcome, and the requirement it serves: R-n.>
 
 ## Files
 
-`<glob>`, `<glob>`
+Change: `<glob>`
+Imitate: `<path>`: <what to copy>
+
+## Names and shapes
+
+<Exact names, signatures, fields, routes, settings.>
+
+## Checks and errors
+
+<What the code checks, in order, each with its exact error text.>
+
+## Acceptance criteria
+
+- [ ] AC-n.m <observable behaviour>. Test: `<name>`, `<command>`
+- [ ] AC-n.m <for a mitigation the design's risk table gives this ticket> (K-n)
+
+## Easy to miss
+
+<Edge cases and wiring a builder would skip.>
+
+## Out of scope
+
+<What to leave alone.>
+
+## Stop when
+
+<What here means BLOCKED, not a guess.>
 
 ## Verification
 
@@ -32,9 +47,9 @@ Out: <what it must leave alone>
 
 ## Model
 
-- Build: `<model>` at `<effort>`, because <one line>
+- Build: `<model>` at `<effort>`, because <on the strong tier: what cannot be specified>
 - Reviews owed: <role> on `<model>` at `<effort>`
-- Second fix cycle: `<model>` at `<effort>`
+- Second fix round: `<model>` at `<effort>`
 
 ## Best practice this follows
 
