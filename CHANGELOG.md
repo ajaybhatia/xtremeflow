@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 - 2026-12-24
 
 - **What goes wrong is recorded and counted.** A review that asks for changes can name the cause of each finding, from a fixed list of ten: `xf review <ticket> changes --cause edge-case,test-gap`. `xf retro` counts them over all plans in the repository, with the fix cycles and failed runs of each ticket. It is a report: no agent works differently because of it. Findings recorded before this version have no cause.
 - `xf usage` counts a closed plan only until it closed, not what was spent in the repository afterwards.
