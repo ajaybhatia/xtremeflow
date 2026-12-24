@@ -52,4 +52,4 @@ Improvements to apply:
 
 ## Report
 
-Reply with the report your role defines, and nothing else.
+Reply with the report your role defines, as short as the facts allow, and nothing else.

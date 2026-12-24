@@ -33,9 +33,11 @@ xf gate resolve <id> --approved --by <name> --allow <the actions they approved> 
 git switch -c xf/<slug>
 ```
 
-Edits of your own from a Quick start: commit them on the new branch, where the worker starts, and run the baseline in a temporary worktree of `<base>`. `<sha>` stays the commit before them: they are reviewed too. Any other dirty tree, a red baseline or `tracker-write` in the mandate: `references/deliver.md`, Before the first pass. In a worktree, every `xf-run` before the merge takes `--cwd <worktree>`: without it the check tests the human's checkout. There `git worktree remove <worktree>` comes before `git branch -d` (ignored files: `references/deliver.md`, Accept). A mandate without `commit`: `references/gates.md`, The mandate.
+Then, at normal risk, write it yourself, and commit when the mandate has `commit`.
 
-Dispatch the role for the ticket's type (`references/orchestration.md`, Roles), `xf-implementer` for `build`, with a filled `assets/templates/task-contract.md`. Its Ticket section may be the path of `T-01.md`. Pass model and effort by `references/models.md`, Rules.
+Edits of your own from a Quick start: commit them on the new branch and run the baseline in a temporary worktree of `<base>`. `<sha>` stays the commit before them: they are reviewed too. Any other dirty tree, a red baseline or `tracker-write` in the mandate: `references/deliver.md`, Before the first pass. In a worktree, every `xf-run` before the merge takes `--cwd <worktree>`: without it the check tests the human's checkout. There `git worktree remove <worktree>` comes before `git branch -d` (ignored files: `references/deliver.md`, Accept). A mandate without `commit`: `references/gates.md`, The mandate.
+
+For a `qa` or `e2e` ticket, at high risk, or on a stronger model than yours, dispatch the role for the ticket's type (`references/orchestration.md`, Roles), `xf-implementer` for `build`, with a filled `assets/templates/task-contract.md`. Its Ticket section may be the path of `T-01.md`. Pass model and effort by `references/models.md`, Rules.
 
 ## 3. Prove
 
@@ -47,7 +49,7 @@ xf-run --ticket T-01 --label <check> [--cwd <worktree>] -- <command>     for eve
 xf evidence show --ticket T-01
 ```
 
-The diff stays inside the ticket's files and criteria. On high risk `xf-qa` goes first, its tests committed and recorded with `xf-run`. Then dispatch `xf-reviewer`, on high risk with `xf-security` beside it. They get the ticket, both commits and the evidence table, not the author's report. Another type of ticket: `references/deliver.md`, Review, and `references/verification.md`.
+The diff stays inside the ticket's files and criteria. On high risk `xf-qa` goes first, its tests committed and recorded with `xf-run`. Then dispatch `xf-reviewer`, on high risk with `xf-security` beside it. They get the ticket, both commits and the evidence table, no history. Another type of ticket: `references/deliver.md`, Review, and `references/verification.md`.
 
 BLOCKED, a red check, a finding, an improvement worth making: `references/deliver.md`, Verify, Review (a finding is recorded with its `--cause`) and Decide. A disk that is full: `references/orchestration.md`, Disk space.
 
