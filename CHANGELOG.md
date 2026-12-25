@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Five tasks compared with plain Claude Code on 1.7.2 ([`bench/cost/`](bench/cost/README.md)): the same cost on a typo, 5 times on a normal feature, 21 to 27 times on high-risk work. The cheaper models of 1.7.2 show no measurable saving. Nothing in the skill behaves differently.
+
 ## 1.7.2 - 2026-12-25
 
 - **High-risk work should cost less.** QA and code review now run on the workhorse tier at high effort; the security review stays on the strong tier. Critical risk, a ticket that failed a step twice, or one built on the strong tier uses the strong tier for all three. This is a weaker check than before for QA and code review. The saving is not measured.
