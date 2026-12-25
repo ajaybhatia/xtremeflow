@@ -89,7 +89,7 @@ The mandate from a launch approved by proxy ends when the away was due to end: `
 2. Go on with everything the gate does not hold. A long absence is no reason to widen a ticket or to begin work outside the plan.
 3. When nothing else can move: `xf set-status waiting-human`. With `tracker-write`, put the request where they will see it (`references/gates.md`, Approvals through the tracker). End the turn.
 
-When every ticket is accepted or parked, finish what `references/deliver.md` (Finishing) allows: the review, the checks, the pull request. A Ship gate opens only once every ticket is accepted or dropped, and it waits for the human.
+When every ticket is accepted or parked, finish what `references/start-finish.md` (Finishing) allows: the review, the checks, the pull request. A Ship gate opens only once every ticket is accepted or dropped, and it waits for the human.
 
 When the time is up and the human is not back, the delegation is over by itself: every gate is theirs again, and `xf can` refuses every action. Finish what needs neither, then wait.
 

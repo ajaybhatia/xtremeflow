@@ -13,7 +13,7 @@ Its owner, as assignee; what it depends on, by issue, because ticket ids are loc
 | Decision | Who |
 |---|---|
 | File claims, order, owners, a ruling between two tickets | The plan's owner, named on the tracking issue |
-| Finishing (`references/deliver.md`): whole-diff review, final run, Ship gate | The plan's owner |
+| Finishing (`references/start-finish.md`): whole-diff review, final run, Ship gate | The plan's owner |
 | Scope, spend, risk | A human, at a gate (`references/gates.md`). No colleague's comment closes your gate |
 | Everything inside a ticket | Its owner |
 

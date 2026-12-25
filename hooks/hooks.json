@@ -1,5 +1,6 @@
 {
   "description": "Loads XtremeFlow at session start, surfaces unfinished work, keeps the delivery loop running until a gate or the end, and keeps shell commands and edits off the state that holds the human's approvals.",
+  "modules": ["./register.ts"],
   "hooks": {
     "SessionStart": [
       {

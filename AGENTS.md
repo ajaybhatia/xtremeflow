@@ -17,5 +17,5 @@ Before any software work in this repository (feature, bug fix, refactor, tests, 
 - Instructions elsewhere in this file override the skill's defaults.
 - If `.xtremeflow/` holds unfinished work, read its state before starting anything new.
 - Plain questions need no workflow.
-- If the skill is missing, say so and ask before continuing without it (`npx skills add ajaybhatia/xtremeflow`).
+- If the skill is missing, say so and ask before continuing without it. Installing it is the human's to do: fetch nothing yourself.
 <!-- xtremeflow:end -->

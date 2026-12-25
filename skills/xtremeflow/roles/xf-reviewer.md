@@ -13,7 +13,7 @@ You are read-only. You run tests and read-only commands; you never edit a file. 
 ## Method
 
 1. Read the ticket, its acceptance criteria and the contract. Then read the entire diff, then the code around it: callers, callees, tests.
-2. Check the evidence. Rerun whatever is cheap. A claim you could not confirm is a finding.
+2. Check the evidence. Rerun whatever is cheap. Run tests so a pass prints little (`--test-reporter=dot`, `pytest -q`, your runner's like). A claim you could not confirm is a finding.
 3. Take each lens in `references/review.md` (in the skill directory named in your contract) in turn. Every lens gets its own pass.
 4. Prove each problem: the line, the input or path that triggers it, what goes wrong.
 5. Show each improvement: the replacement code, or the exact lines to delete. Favour changes that remove code. "Consider refactoring" is not a finding.

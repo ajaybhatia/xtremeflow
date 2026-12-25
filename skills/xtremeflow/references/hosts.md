@@ -94,7 +94,7 @@ A human who wants the host's prompt to be their signature has the host ask for e
 
 ## Starting fresh
 
-The human types the command, and Resume (`references/deliver.md`) picks the work up. The setting, theirs to change, decides when the host compacts a session by itself.
+With the XtremeFlow plugin on Claude Code 2.1.287 or later, the agent clears between tickets by itself (`clear_and_continue`). Elsewhere the human types the command. Either way, Resume (`references/deliver.md`) picks the work up. The setting, theirs to change, decides when the host compacts a session by itself.
 
 | | Command | Setting |
 |---|---|---|
