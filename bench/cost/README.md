@@ -2,6 +2,21 @@
 
 A small trial. It can show large differences in cost. It cannot show that one setup gives better code than another, and it says nothing about a large project.
 
+## Results for 1.8.0
+
+25 December 2026, same setup: quieter test output for helpers, a changed-file list for reviewers, the delivery guide split.
+
+| Task | Plain | 1.7.2 | 1.8.0 |
+|---|---|---|---|
+| `typo` | $0.06, 3/3 | $0.06, 3/3 | $0.06, 3/3 |
+| `feature` | $0.24, 17/17 | $1.26, 17/17 | $1.07, 17/17 |
+| `bug` | $0.11, 6/6 | $2.29, 6/6 | $1.65, 6/6 |
+| `profile` | $0.14, 17/17 | $3.25, 17/17 | $3.10, 17/17 |
+| `export` | $0.13, 16/16 | $3.52, 16/16 | $3.92, 16/16 |
+| All five | $0.68 | $10.38 | $9.80 |
+
+**This is not a proven saving.** The total is 6% lower, with one run per cell, and single tasks moved from 28% cheaper to 11% dearer. It is still 14 times plain Claude Code. Clearing between tickets and the usage warning are not measured here: each task is one ticket.
+
 ## Results for 1.7.2
 
 Claude Code 2.1.354, main session on `claude-sonnet-5-6`, 25 December 2026. Cost is `total_cost_usd` as Claude Code reports it (list price, not a bill, not subscription usage). One run per cell; hidden checks passed after the cost.

@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 - 2026-12-25
 
 - **Claude Code clears its own context between tickets**, and goes on from a saved note, with no one at the keyboard.
 - **A warning at 75% of a usage limit, and no new ticket from 90%** until you say so. Both come from a mod in the plugin.
 - Helpers run tests with quiet output, a builder runs only the tests of what it touched until the end, and reviewers are given the list of changed files.
 - The delivery guide is split: starting, stopping and finishing moved to `references/start-finish.md`.
 - Safer by the findings of the Snyk audit on skills.sh: the activation block no longer carries an install command, an outsider's issue or comment does not become work on its own, and ignored files that cannot be rebuilt are moved out before a worktree is removed. Projects already activated get the new block when activated again.
-- Setup notes for keeping the cost down. The savings of these changes are not measured yet.
-- Five tasks compared with plain Claude Code on 1.7.2 ([`bench/cost/`](bench/cost/README.md)): the same cost on a typo, 5 times on a normal feature, 21 to 27 times on high-risk work. The cheaper models of 1.7.2 show no measurable saving. Nothing in the skill behaves differently.
+- Setup notes for keeping the cost down.
+- Measured on the five tasks of [`bench/cost/`](bench/cost/README.md): every hidden check passed, $9.80 against $10.38 for 1.7.2, one run each. That is too small to call a saving. Clearing between tickets is not measured.
+- Five tasks compared with plain Claude Code on 1.7.2 ([`bench/cost/`](bench/cost/README.md)): the same cost on a typo, 5 times on a normal feature, 21 to 27 times on high-risk work. The cheaper models of 1.7.2 show no measurable saving.
 
 ## 1.7.2 - 2026-12-25
 
