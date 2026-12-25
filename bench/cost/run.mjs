@@ -1,4 +1,4 @@
-// usage: run.mjs <task> <arm: plain|v101|v160|new> <n> [model]; CANDIDATE is the skill folder of the arm.
+// usage: run.mjs <task> <arm: plain|v101|new|v172|...> <n> [model]; CANDIDATE is the skill folder of the arm.
 // No budget flag: the agent must not see a cap. The total is watched from outside.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
@@ -7,7 +7,7 @@ const [task, arm, n, model = 'claude-sonnet-5-6'] = process.argv.slice(2);
 if (!process.env.TRIAL_DIR) throw new Error('set TRIAL_DIR to a folder outside the repository');
 const out = path.join(process.env.TRIAL_DIR, `${task}-${arm}-${n}`); const repo = path.join(out, 'shelf');
 if (fs.existsSync(out)) throw new Error(`${out} exists`);
-fs.mkdirSync(out, { recursive: true }); fs.cpSync(path.join(here, task === 'export' ? 'fixture-secure' : 'fixture'), repo, { recursive: true });
+fs.mkdirSync(out, { recursive: true }); fs.cpSync(path.join(here, ['export', 'profile'].includes(task) ? 'fixture-secure' : 'fixture'), repo, { recursive: true });
 const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=trial', '-c', 'user.email=trial@example.invalid', ...a], { encoding: 'utf8' });
 git('init', '-q', '-b', 'main'); git('config', 'user.name', 'trial'); git('config', 'user.email', 'trial@example.invalid');
 if (arm !== 'plain') {
@@ -19,7 +19,7 @@ if (arm !== 'plain') {
 }
 git('add', '-A'); git('commit', '-qm', 'initial');
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE|TOKEN|_KEY$|SECRET/.test(k) || k === 'CLAUDE_CONFIG_DIR'));
-const settings = JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } });
+const settings = JSON.stringify({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false, network: { allowLocalBinding: true } } });
 const prompt = JSON.parse(fs.readFileSync(path.join(here, 'prompts.json')))[task];
 let session, turns = 0, ms = 0, cost = 0; const log = [];
 const waiting = () => {
