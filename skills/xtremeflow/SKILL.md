@@ -59,7 +59,7 @@ Some requests enter elsewhere:
 | Something is broken, failing or slow | `references/debugging.md`, then the track its fix deserves |
 | Review a pull request, branch or diff | `references/review.md`. Report the findings; no tickets |
 | Work issue N, or the backlog | `references/trackers.md`: the issue is the ticket. Then triage it |
-| Plan it, or break it into tickets | Shape, and stop at the Launch gate. When the plan is all they wanted, close the initiative (`references/deliver.md`, Stopping) |
+| Plan it, or break it into tickets | Shape, and stop at the Launch gate. When the plan is all they wanted, close the initiative (`references/start-finish.md`, Stopping) |
 | A question | Answer it. No workflow |
 
 ## 3. Shape, with the human
@@ -99,7 +99,7 @@ The request that started the work is not the approval: the human has not seen yo
 
 ## 5. Deliver, autonomously
 
-Read `references/deliver.md` before the first pass, or with one ticket `references/one-ticket.md` instead. Then run the loop:
+Read `references/deliver.md` and `references/start-finish.md` before the first pass, or with one ticket `references/one-ticket.md` instead. Then run the loop:
 
 1. **Select.** `xf next` lists the tickets that may start.
 2. **Build.** `xf-ticket start <id>` gives it a branch or worktree and marks it in the tracker. Normal risk: write it yourself. High risk, or parallel work for speed: send the role agent a task contract on the ticket's model and effort (`references/orchestration.md`).
@@ -113,9 +113,9 @@ Read `references/deliver.md` before the first pass, or with one ticket `referenc
 
 The approved plan is the contract. Merging, splitting or dropping tickets, or changing a criterion, is a `scope` gate.
 
-When every ticket is accepted or dropped, finish in the order `references/deliver.md` (Finishing) gives.
+When every ticket is accepted or dropped, finish in the order `references/start-finish.md` (Finishing) gives.
 
-You stop only at a gate, at a blocker you cannot resolve (`xf set-status blocked --next "<what unblocks it>"`), or at the human's word (`references/deliver.md`, Stopping).
+You stop only at a gate, at a blocker you cannot resolve (`xf set-status blocked --next "<what unblocks it>"`), or at the human's word (`references/start-finish.md`, Stopping).
 
 ## 6. Ship gate and close
 
@@ -195,6 +195,7 @@ The folder is local and git-ignored. When git tracks it, its approvals came with
 | `references/planning.md` | Plan |
 | `references/one-ticket.md` | A Standard plan with one ticket |
 | `references/deliver.md` | Delivering more than one ticket, and resuming |
+| `references/start-finish.md` | Its first pass; dropping a ticket, stopping, finishing |
 | `references/orchestration.md` | Dispatching workers, disk space |
 | `references/models.md` | Choosing a model and effort |
 | `references/hosts.md` | What this host can do, and activation |

@@ -293,7 +293,22 @@ The checks themselves run through a second script, `xf-run`, which stays under y
 
 A third, `xf-ticket`, starts and finishes a ticket: branch, worktree, state, and on GitHub the assignee, the labels and the evidence comment. For several people it can claim tickets as `claim/` branches on your remote. It runs only git and `gh`, but it does change branches and write on GitHub, so allowing it is a bigger step than allowing `xf`.
 
-On Claude Code, `xf usage` estimates the tokens each role and ticket took. On any host, `xf retro` counts what went wrong: review findings by cause, and the fix cycles and failed runs of each ticket. It is a report for you, and changes nothing about how the agents work. Between tickets the agent may tell you that it is a good moment to clear the session. That is safe until it starts the next ticket: a new session goes on from the saved state. It does not wait for you to do it.
+On Claude Code, `xf usage` estimates the tokens each role and ticket took. On any host, `xf retro` counts what went wrong: review findings by cause, and the fix cycles and failed runs of each ticket. It is a report for you, and changes nothing about how the agents work. Between tickets, a session can be cleared safely: a new one goes on from the saved state. With the Claude Code plugin the agent does that itself (below). Elsewhere it may tell you it is a good moment, and does not wait for you.
+
+## In Claude Code: clearing and usage limits
+
+The plugin carries a mod, a small program that runs inside Claude Code (2.1.287 or later, on unless you turned mods off; the skills CLI does not install it):
+
+- **It clears the context between tickets** and carries on from a note the agent saved. It does not clear while a helper or a background command runs, or when the note is older than ten minutes. A message from you cancels it. Gates still wait for you.
+- **It watches your subscription's limits.** It tells you at 75% of the 5-hour or weekly window, and from 90% it refuses the start of a new ticket until you write something. No check or review is ever skipped to save usage.
+
+## Keeping the cost down
+
+- Use the workhorse model for the main session.
+- Clear the session between unrelated tasks; `/rewind` takes back a wrong turn without arguing it.
+- Keep `CLAUDE.md` and `AGENTS.md` short, with rules for one folder in that folder.
+- In a large repository, install a [code intelligence plugin](https://code.claude.com/docs/en/plugins/code-intelligence) for your language, and deny reading generated files and fixtures in the permission settings.
+- Test with a reporter that prints little when tests pass.
 
 ## What it adds to your repository
 
