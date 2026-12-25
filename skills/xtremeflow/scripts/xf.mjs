@@ -1108,9 +1108,11 @@ function start(state, t) {
 // wrong with its work. Git has to show the conflict, so that the word cannot stand for one.
 function spare(root, state, t, to) {
   if (t.status !== 'in-review' || to !== 'in-progress') fail('--conflict goes with a ticket in review that goes back: xf ticket set <id> in-progress --conflict');
-  const reviews = verdicts(fresh(t));
-  const against = reviews.filter((e) => e.verdict === 'changes').map(whose);
-  if (against.length || !reviews.length) fail(`${t.id} goes back as a fix cycle, without --conflict: ${against.length ? `${against.join(', ')} asked for changes` : 'it has no review since its work last started'}`);
+  // Once: a conflict can be left unresolved, or made anew, and the branches it is read from are the agent's to name.
+  if (t.spared) fail(`${t.id} has had its one round for a conflict: the next is a fix cycle, without --conflict`);
+  // Only a ticket that could be accepted as it stands: nothing about its own work is open.
+  const open = [unproven(t), unchecked(t)].filter(Boolean);
+  if (open.length) fail(`${t.id} goes back as a fix cycle, without --conflict: ${open.join('; ')}`);
   const { base, integration } = state.branch ?? {};
   const mine = t.branch ?? integration;
   if (!mine || !base) fail('--conflict needs the branches: xf set --branch-model <model> --base <branch> --integration <branch>');
@@ -1121,6 +1123,7 @@ function spare(root, state, t, to) {
   if (!known(mine) || !others.some((ref) => gitRun(root, ['merge-tree', '--write-tree', mine, ref]).status === 1))
     fail(`git shows no conflict between ${mine} and ${others.join(', ')}: ${t.id} goes back as a fix cycle, without --conflict`);
   t.reviews -= 1;
+  t.spared = true;
 }
 
 function moveTicket(root, state, t, to, opts) {
@@ -1200,7 +1203,7 @@ function summary(state) {
     `${state.slug}: ${state.title}`,
     `status: ${state.status} | track: ${state.track} | risk: ${state.risk}${state.tracker ? ` | tracker: ${state.tracker}` : ''}${state.claims ? ` | claims: ${state.claims}` : ''}`,
     `tickets: ${count(state, 'accepted')}/${live.length} accepted, ${count(state, 'in-progress')} in progress, ${count(state, 'in-review')} in review, ${count(state, 'blocked')} blocked`,
-    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${t.risk !== 'normal' ? `  [${t.risk} risk]` : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}${t.openPart ? `  part still open: ${t.openPart}` : ''}${reported(t).map((e) => `  ${e.verdict} by ${whose(e)}`).join('')}`),
+    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${t.risk !== 'normal' ? `  [${t.risk} risk]` : ''}${t.spared ? '  [1 round for a conflict]' : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}${t.openPart ? `  part still open: ${t.openPart}` : ''}${reported(t).map((e) => `  ${e.verdict} by ${whose(e)}`).join('')}`),
     ...(state.status === 'delivering' ? [`start now: ${start.map((t) => t.id).join(', ') || 'nothing'}`, ...wait.map((w) => `  ${w.id} ${w.why}`)] : []),
     ...open.map((g) => `gate ${g.id} ${g.kind} (open${g.blocks.length ? `, holds ${g.blocks.join(', ')}` : ''}): ${g.question}`),
     `${mandateLine(m)}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,

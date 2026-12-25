@@ -48,6 +48,11 @@ test('a conflict git shows goes back without spending a fix cycle', () => {
   r.ok('ticket', 'set', 'T-1', 'in-review');
   assert.equal(r.state().tickets[0].reviews, 3);
   assert.match(r.no('ticket', 'set', 'T-1', 'accepted'), /no passing run/);
+  // The conflict is still there, and the ticket approved again: one round was all.
+  assert.equal(r.run('--ticket', 'T-1', '--label', 'ok', '--', NODE, '-e', '0').status, 0);
+  r.ok('review', 'T-1', 'approve', '--by', 'xf-reviewer', '--note', 'fine');
+  assert.match(r.no('ticket', 'set', 'T-1', 'in-progress', '--conflict'), /had its one round/);
+  assert.match(r.ok('status'), /\[1 round for a conflict\]/);
 });
 
 test('--conflict does not get round a reviewer who asks for changes, or move a ticket anywhere else', () => {
@@ -65,4 +70,14 @@ test('the verdicts that high risk owes are named at add, in status and at each r
   r.ok('ticket', 'edit', 'T-1', '--risk', 'high');
   assert.match(r.ok('status'), /T-1 .*\[high risk\]/);
   assert.match(r.ok('review', 'T-1', 'approve', '--by', 'xf-reviewer', '--note', 'n'), /still owed: xf-qa, xf-security/);
+});
+
+test('a ticket with a red check, or high-risk verdicts still owed, is not spared', () => {
+  const { r, conflict } = approved();
+  conflict();
+  assert.equal(r.run('--ticket', 'T-1', '--label', 'red', '--', NODE, '-e', 'process.exit(1)').status, 1);
+  assert.match(r.no('ticket', 'set', 'T-1', 'in-progress', '--conflict'), /latest run of "red" failed/);
+  assert.equal(r.run('--ticket', 'T-1', '--label', 'red', '--', NODE, '-e', '0').status, 0);
+  r.ok('ticket', 'edit', 'T-1', '--risk', 'high');
+  assert.match(r.no('ticket', 'set', 'T-1', 'in-progress', '--conflict'), /xf-qa, xf-security/);
 });

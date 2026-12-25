@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- An approved ticket that conflicts with another change goes back without spending a fix cycle: `xf ticket set <id> in-progress --conflict`. `xf` asks git whether the conflict is there.
+- A ticket that could be accepted but conflicts with another change goes back once without spending a fix cycle: `xf ticket set <id> in-progress --conflict`. `xf` asks git whether the conflict is there.
 - The high-risk verdicts are named early: `ticket add` and `status` show a ticket's risk, and `review` says which verdicts are still owed.
 
 ## 1.8.0 - 2026-12-25
