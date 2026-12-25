@@ -96,3 +96,13 @@ test('a message between the end of the turn and the clear calls it off', async (
   await clock.advance(1000)
   expect(seen.includes('/clear')).toBe(false)
 })
+
+test('a message that arrives during the turn refuses the clear once', async ($: any, on: any) => {
+  const { seen, clock } = world(on)
+  await $.prompt.submit({ text: 'also do X', turnId: 't', origin: { kind: 'composer' } })
+  expect((await $.tool.run(input)).isError).toBe(true)
+  expect((await $.tool.run(input)).isError).toBe(undefined)
+  await $.turn.complete(end)
+  await clock.advance(1000)
+  expect(seen.includes('/clear')).toBe(true)
+})

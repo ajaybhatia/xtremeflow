@@ -38,6 +38,8 @@ export const register: Register = on => {
   // Background work seen when the turn tried to stop: only the Stop event lists shells.
   let busy: string | undefined
   let interactive = true
+  // The person wrote while the turn ran: the tool refuses once, so that the message is not wiped unanswered.
+  let interjected = false
   // Counts what arrives from anywhere but this mod: one that arrives while a clear is due calls it off.
   let arrived = 0
   let used: { kind: string; percentUsed: number; resetsAt?: string }[] = []
@@ -68,7 +70,8 @@ export const register: Register = on => {
   })
 
   on('session.start', async ($, e, next) => {
-    interactive = e.isInteractive !== false
+    // A `-p` run draws nowhere; an app over the SDK may say it is not interactive and still have a screen.
+    interactive = e.isInteractive !== false || Boolean(e.surface)
     await $.tool.register({
       name: 'clear_and_continue',
       description: DESCRIPTION,
@@ -91,6 +94,10 @@ export const register: Register = on => {
     if (!interactive) return { result: 'Not cleared: nobody can be cleared and carried on in a headless session. Carry on here.', isError: true }
     const why = await refusal($, note)
     if (why) return { result: `Not cleared: ${why}.`, isError: true }
+    if (interjected) {
+      interjected = false
+      return { result: 'Not cleared: a message came in during this turn. Answer it, put what it asks in the note, then call again.', isError: true }
+    }
     pending = { note, next: first }
     busy = undefined
     return { result: 'Accepted. End your turn now; the conversation is cleared when it ends.' }
@@ -115,13 +122,18 @@ export const register: Register = on => {
       if (pending) $.ui.toast('Not cleared: a new message came in first')
       pending = undefined
     }
-    if (PERSON.includes(e.origin.kind)) for (const w of refused) allowed.add(w)
+    if (PERSON.includes(e.origin.kind)) {
+      if ((e as unknown as { turnId?: string }).turnId) interjected = true
+      for (const w of refused) allowed.add(w)
+    }
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
-    if (e.agentId || !pending) return done
+    if (e.agentId) return done
+    interjected = false
+    if (!pending) return done
     const { note, next: first } = pending
     const held = busy
     pending = undefined
