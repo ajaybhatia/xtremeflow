@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.1 - 2026-12-25
+
+- A ticket that could be accepted but conflicts with another change goes back once without spending a fix cycle: `xf ticket set <id> in-progress --conflict`. `xf` asks git whether the conflict is there.
+- The high-risk verdicts are named early: `ticket add` and `status` show a ticket's risk, and `review` says which verdicts are still owed.
+
 ## 1.8.0 - 2026-12-25
 
 - **Claude Code clears its own context between tickets**, and goes on from a saved note, with no one at the keyboard.

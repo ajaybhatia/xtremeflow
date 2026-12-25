@@ -5,7 +5,7 @@ license: MIT
 compatibility: The bundled scripts need Node.js 20 or later and git.
 metadata:
   author: Ajay Bhatia
-  version: "1.8.0"
+  version: "1.8.1"
 ---
 
 # XtremeFlow

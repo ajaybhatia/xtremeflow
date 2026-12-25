@@ -67,7 +67,7 @@ const SETTLED = ['accepted', 'dropped'];
 const WHOLE = ['launch', 'ship'];
 // What a token costs next to one of plain input. Writing to the cache for an hour costs more than for five minutes.
 const WEIGHT = { input: 1, cacheRead: 0.1, cacheWrite: 1.25, cacheWriteHour: 2, output: 5 };
-const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help', 'lowers-risk', 'discard-ignored']);
+const FLAGS = new Set(['json', 'all', 'approved', 'rejected', 'verbose', 'help', 'lowers-risk', 'discard-ignored', 'conflict']);
 // The human's own command, the hooks, and the one that executes.
 const ALONE = ['confirm', 'context', 'guard', 'sign', 'run'];
 const LOG_LIMIT = 256 * 1024;
@@ -104,7 +104,7 @@ xf <command> + <command> + ...       several in one call, in order; the first fa
              while a launch gate is open, only --ref, --branch, --owner, --held and --note: the human is reading the plan
              after the launch, a lower risk, or a type that ends the high-risk verdicts (below), needs
              a scope gate opened since with --lowers-risk --blocks <id>, which the human approved
-  ticket set <id> <${Object.keys(MOVES).join('|')}> [--branch b] [--note ".."]
+  ticket set <id> <${Object.keys(MOVES).join('|')}> [--conflict] [--branch b] [--note ".."]
              accepting a build or ops ticket of high or critical risk needs a passing verdict from
              each of ${HIGH_RISK_ROLES.join(', ')}: their --by is that name, or goes on with a comma or a bracket
              dropping one after the launch needs the human's answer, approved or rejected, to a scope or
@@ -1104,6 +1104,28 @@ function start(state, t) {
   t.started = now();
 }
 
+// An approved ticket that another change now conflicts with goes back without spending a fix cycle: nothing was
+// wrong with its work. Git has to show the conflict, so that the word cannot stand for one.
+function spare(root, state, t, to) {
+  if (t.status !== 'in-review' || to !== 'in-progress') fail('--conflict goes with a ticket in review that goes back: xf ticket set <id> in-progress --conflict');
+  // Once: a conflict can be left unresolved, or made anew, and the branches it is read from are the agent's to name.
+  if (t.spared) fail(`${t.id} has had its one round for a conflict: the next is a fix cycle, without --conflict`);
+  // Only a ticket that could be accepted as it stands: nothing about its own work is open.
+  const open = [unproven(t), unchecked(t)].filter(Boolean);
+  if (open.length) fail(`${t.id} goes back as a fix cycle, without --conflict: ${open.join('; ')}`);
+  const { base, integration } = state.branch ?? {};
+  const mine = t.branch ?? integration;
+  if (!mine || !base) fail('--conflict needs the branches: xf set --branch-model <model> --base <branch> --integration <branch>');
+  // git answers 1 for a ref it cannot merge too, so only refs that name a commit are asked about.
+  const known = (ref) => gitRun(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).status === 0;
+  const others = [base, `origin/${base}`, integration].filter((ref) => ref && ref !== mine && known(ref));
+  // Exit 1 is a conflict; a git that cannot tell shows none.
+  if (!known(mine) || !others.some((ref) => gitRun(root, ['merge-tree', '--write-tree', mine, ref]).status === 1))
+    fail(`git shows no conflict between ${mine} and ${others.join(', ')}: ${t.id} goes back as a fix cycle, without --conflict`);
+  t.reviews -= 1;
+  t.spared = true;
+}
+
 function moveTicket(root, state, t, to, opts) {
   oneOf(to, Object.keys(MOVES), 'ticket status');
   if (t.status === 'accepted') fail(`${t.id} is accepted: use \`xf ticket reopen ${t.id} --note "..."\` if it turned out to be wrong`);
@@ -1113,6 +1135,7 @@ function moveTicket(root, state, t, to, opts) {
   if (away) fail(`nothing is dropped while the human is away: park it with xf ticket set ${t.id} blocked --note "<why>". Once they are back: xf away end --slug ${away.slug}`);
   if (to === 'dropped' && owesVerdicts(t) && !answeredFor(state, t.id, (g) => ['scope', 'quality'].includes(g.kind)))
     fail(`${t.id} owes the high-risk verdicts, so after the launch it is dropped only on the human's answer: xf gate open scope --blocks ${t.id} --question "..."`);
+  if (opts.conflict) spare(root, state, t, to);
   if (to === 'in-progress') return start(state, t);
   if (to === 'in-review') t.reviews += 1;
   if (to === 'accepted') {
@@ -1180,7 +1203,7 @@ function summary(state) {
     `${state.slug}: ${state.title}`,
     `status: ${state.status} | track: ${state.track} | risk: ${state.risk}${state.tracker ? ` | tracker: ${state.tracker}` : ''}${state.claims ? ` | claims: ${state.claims}` : ''}`,
     `tickets: ${count(state, 'accepted')}/${live.length} accepted, ${count(state, 'in-progress')} in progress, ${count(state, 'in-review')} in review, ${count(state, 'blocked')} blocked`,
-    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}${t.openPart ? `  part still open: ${t.openPart}` : ''}${reported(t).map((e) => `  ${e.verdict} by ${whose(e)}`).join('')}`),
+    ...live.map((t) => `  ${t.id.padEnd(width)}  ${t.status.padEnd(11)}  ${t.type.padEnd(8)}  ${t.title}${t.ref ? `  (${t.ref})` : ''}${t.risk !== 'normal' ? `  [${t.risk} risk]` : ''}${t.spared ? '  [1 round for a conflict]' : ''}${bracketed(assigned(t))}${heldElsewhere(t) ? `  held by ${t.held}, elsewhere` : ''}${t.openPart ? `  part still open: ${t.openPart}` : ''}${reported(t).map((e) => `  ${e.verdict} by ${whose(e)}`).join('')}`),
     ...(state.status === 'delivering' ? [`start now: ${start.map((t) => t.id).join(', ') || 'nothing'}`, ...wait.map((w) => `  ${w.id} ${w.why}`)] : []),
     ...open.map((g) => `gate ${g.id} ${g.kind} (open${g.blocks.length ? `, holds ${g.blocks.join(', ')}` : ''}): ${g.question}`),
     `${mandateLine(m)}${m.approvedBy ? ` | approved by ${m.approvedBy}` : ''}${m.until ? `, until ${m.until}` : ''}`,
@@ -1469,7 +1492,7 @@ const commands = {
       }
       // A finding was made for the checks that the ticket owed then.
       if (action !== 'add' && (t.risk !== risk || t.type !== type)) t.settled = now();
-      say(`${t.id}: ${t.status}${from.length ? `, with ${t.risk} risk and ${t.reviews} reviews, as it shares files with ${from.map((x) => (overlap(x, t) ? x.id : `${x.id} (before its files changed)`)).join(', ')}` : ''}`);
+      say(`${t.id}: ${t.status}${action === 'add' && t.risk !== 'normal' && !from.length ? `, ${t.risk} risk` : ''}${from.length ? `, with ${t.risk} risk and ${t.reviews} reviews, as it shares files with ${from.map((x) => (overlap(x, t) ? x.id : `${x.id} (before its files changed)`)).join(', ')}` : ''}`);
       const after = to === 'accepted' ? s.tickets.filter((x) => x.deps.includes(id) && !SETTLED.includes(x.status)).map((x) => x.id) : [];
       if (after.length) say(`depends on it: ${after.join(', ')}. Post on each what changed for it: names, settings, rules, and what the reviews left for later`);
     });
@@ -1542,7 +1565,9 @@ const commands = {
       }
       t.evidence.push({ kind: 'review', by: opts.by, verdict, text: opts.note, gate: opts.gate, ...(causes.length ? { causes } : {}), ...held, ...source, at: now() });
     });
-    say(`${id}: ${verdict} by ${whose({ by: opts.by, ...source })}`);
+    const t = ticketOf(read(root, slug), id);
+    const owed = owesVerdicts(t) ? HIGH_RISK_ROLES.filter((role) => !verdicts(fresh(t)).some((e) => e.verdict !== 'changes' && speaksAs(role, e.by))) : [];
+    say(`${id}: ${verdict} by ${whose({ by: opts.by, ...source })}${owed.length ? `. ${t.risk} risk, still owed: ${owed.join(', ')}` : ''}`);
   },
 
   gate({ root, slug, pos, opts }) {
