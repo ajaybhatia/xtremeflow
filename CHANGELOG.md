@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.2 - 2026-12-25
+
+- **High-risk work should cost less.** QA and code review now run on the workhorse tier at high effort; the security review stays on the strong tier. Critical risk, a ticket that failed a step twice, or one built on the strong tier uses the strong tier for all three. This is a weaker check than before for QA and code review. The saving is not measured.
+- What the published figures say, for the Claude 5.6 models only: at code review and high effort, the workhorse model caught 70% of known bugs against 76% for the strong one, and 77% of critical bugs against 85% ([CodeRabbit](https://www.coderabbit.ai/blog/claude-opus-sonnet-5-6-code-review)). On an internal test of rediscovering known vulnerabilities, with safeguards off, it scored 85.6% against 91.2% ([Anthropic](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6)). Neither compares them at writing tests. Keeping the security review strong is a judgement about what a miss costs; these figures do not show a wider gap there.
+
 ## 1.7.1 - 2026-12-25
 
 - The cost comparison with plain Claude Code is in [`bench/cost/`](bench/cost/README.md): tasks, hidden checks, runner and every result. Nothing in the skill behaves differently.
