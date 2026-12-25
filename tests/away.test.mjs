@@ -172,7 +172,7 @@ test('a new ticket takes the risk and the reviews of the open tickets whose file
   };
   assert.deepEqual(add('T-4', '--files', 'src/api/a'), ['normal', 0, 'T-4: todo\n'], 'nobody is away');
   leave(r, talk);
-  assert.deepEqual(add('T-5', '--files', 'src/ui/**,e2e/**', '--risk', 'high'), ['high', 0, 'T-5: todo\n'], 'accepted and dropped work is settled');
+  assert.deepEqual(add('T-5', '--files', 'src/ui/**,e2e/**', '--risk', 'high'), ['high', 0, 'T-5: todo, high risk\n'], 'accepted and dropped work is settled');
   assert.equal(add('T-5b', '--files', 'src/ui/a', '--risk', 'critical')[0], 'critical', 'it keeps a higher risk of its own');
   assert.match(r.ok('ticket', 'edit', 'T-5b', '--files', 'e2e/a'), /with critical risk and 0 reviews, as it shares files with T-5\n/, 'also when its files change');
   assert.deepEqual(add('T-6', '--files', 'src/api/v2/**', '--risk', 'high').slice(0, 2), ['critical', 3]);
