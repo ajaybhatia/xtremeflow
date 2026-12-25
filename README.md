@@ -1,5 +1,12 @@
+<p align="center">
+  <img src=".github/assets/banner.svg" alt="XtremeFlow: plan with you, deliver on its own, prove every ticket" width="100%">
+</p>
+
 # XtremeFlow
 
+**Your coding agent says the tests pass. XtremeFlow makes it show you.**
+
+[![Release](https://img.shields.io/github/v/release/ajaybhatia/xtremeflow)](https://github.com/ajaybhatia/xtremeflow/releases/latest)
 [![CI](https://github.com/ajaybhatia/xtremeflow/actions/workflows/ci.yml/badge.svg)](https://github.com/ajaybhatia/xtremeflow/actions/workflows/ci.yml)
 [![skills.sh](https://skills.sh/b/ajaybhatia/xtremeflow)](https://skills.sh/ajaybhatia/xtremeflow)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -7,6 +14,17 @@
 XtremeFlow is an engineering harness for coding agents, packaged as a skill. It makes an agent work the way a principal engineer runs a small team: agree the plan with you, get your approval, then deliver the tickets on its own with separate agents for building, testing and review, and stop only when a decision is really yours.
 
 It has been run on Claude Code, Antigravity and OpenCode. Codex support is written from its documentation and has not been run yet. Any other agent that reads `AGENTS.md` gets the workflow without the role agents. It keeps tickets and pull requests in the tracker you already use.
+
+## What you get
+
+- **One approval, then it works on its own**, and stops only for decisions that are really yours.
+- **A second pair of eyes on every change:** a separate agent with a fresh context reviews it.
+- **Proof, not claims:** every check is recorded with its command, exit code and commit.
+- **No new tracker and no dependencies:** GitHub and others, plain Node.js scripts.
+
+It is for work where a wrong change is expensive. It costs more than plain Claude Code: the same on a typo, several times more on a feature, and most on high-risk work ([measured](bench/cost/README.md)).
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Install](#install) · [Using it](#using-it) · [Limits](#limits)
 
 ## Quick start
 
@@ -333,15 +351,15 @@ Besides the skill folder itself, nothing else. The scripts have no dependencies 
 - The ticket lead has not been run live as part of a delivery, and what it does to the cost has not been measured.
 - Two real people have not yet delivered one plan together, and claims have not been tried on a hosted remote.
 - Codex support and four of the trackers were written from documentation and have not been run.
-- It has not been run on Windows.
-- Several agents working on a feature use more tokens than one, so role agents are used only where risk or speed calls for them. In a first comparison (three small tasks, one run each) the cost was about 12 times that of plain Claude Code, and about half that of 1.6.0 ([how it was measured](bench/cost/README.md)).
+- On Windows the tests run in CI; a delivery by a live agent has not been run there.
+- Several agents working on a feature use more tokens than one, so role agents are used only where risk or speed calls for them. In a comparison on five small tasks with 1.8.0, one run each, the cost was the same as plain Claude Code on a typo, 4.5 times on a normal feature, and 15 to 30 times on high-risk work ([how it was measured](bench/cost/README.md)).
 
 ## Repository layout
 
 ```text
 skills/xtremeflow/
   SKILL.md               the core every agent loads
-  references/            twenty guides, loaded when needed
+  references/            guides, loaded when needed
   roles/                 implementer, QA, E2E, reviewer, security reviewer, ticket lead, approver
   assets/                templates, the activation block, model mappings
   scripts/xf.mjs         the state machine
@@ -360,3 +378,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `npm run check` must pass.
 ## License
 
 MIT. Written by Ajay Bhatia.
+
+If XtremeFlow saves you from a bad merge, a star helps others find it.
