@@ -28,6 +28,8 @@ test('warns once at 75 and refuses a new ticket at 90 until the person speaks', 
   await $.session.measure(at(91))
   expect((await $.tool.call(start)).deny).toContain('91%')
   expect((await $.tool.call(other)).deny).toBe(undefined)
+  expect((await $.tool.call({ tool: 'Bash', command: 'grep -rn "xf-ticket start" docs' })).deny).toBe(undefined)
+  expect((await $.tool.call({ tool: 'Bash', command: 'node "/a b/xf-ticket.mjs" start T-02' })).deny).toContain('91%')
   await $.prompt.submit({ text: 'from the plugin', origin: { kind: 'plugin', name: 'x' } })
   expect((await $.tool.call(start)).deny).toContain('91%')
   await $.prompt.submit({ text: 'go on', origin: { kind: 'composer' } })

@@ -8,7 +8,11 @@ const FRESH_MS = 10 * 60 * 1000
 const WARN = 75
 const STOP = 90
 const WINDOWS: Record<string, string> = { five_hour: '5-hour', seven_day: 'weekly' }
-const STARTS_TICKET = /xf-ticket(\.mjs)?["']?\s+start\b/
+// At the start of a command, so that reading or searching for the words is not taken for running them.
+const STARTS_TICKET = /(?:^|[;&|\n])\s*(?:node\s+)?(?:"[^"\n]*|'[^'\n]*|[^\s;&|"']*)xf-ticket(\.mjs)?["']?\s+start\b/
+// The block of XtremeFlow's own Stop hook, one line. Anybody else's block stays.
+const OWN_BLOCK = /^XtremeFlow:[^\n]*$/
+const PERSON = ['composer', 'bridge', 'sdk']
 
 const DESCRIPTION = `Clears this conversation, as /clear does, and starts the next one from a handoff note.
 Use it between XtremeFlow tickets, when one is finished and the next has not started.
@@ -33,6 +37,9 @@ export const register: Register = on => {
   let pending: Pending | undefined
   // Background work seen when the turn tried to stop: only the Stop event lists shells.
   let busy: string | undefined
+  let interactive = true
+  // Counts what arrives from anywhere but this mod: one that arrives while a clear is due calls it off.
+  let arrived = 0
   let used: { kind: string; percentUsed: number; resetsAt?: string }[] = []
   const warned = new Set<string>()
   // A message from the person after a refusal is their leave to start anyway, for that window.
@@ -61,6 +68,7 @@ export const register: Register = on => {
   })
 
   on('session.start', async ($, e, next) => {
+    interactive = e.isInteractive !== false
     await $.tool.register({
       name: 'clear_and_continue',
       description: DESCRIPTION,
@@ -79,6 +87,8 @@ export const register: Register = on => {
   on('tool.run', { tool: TOOL }, async ($, e) => {
     const { note, next: first } = e as unknown as Pending
     if (e.agentId) return { result: 'Not cleared: only the main conversation can do this.', isError: true }
+    // A headless run ends with its turn, and would end with the work undone.
+    if (!interactive) return { result: 'Not cleared: nobody can be cleared and carried on in a headless session. Carry on here.', isError: true }
     const why = await refusal($, note)
     if (why) return { result: `Not cleared: ${why}.`, isError: true }
     pending = { note, next: first }
@@ -90,17 +100,22 @@ export const register: Register = on => {
   on('classic.Stop', async ($, e, next) => {
     const result = await next(e)
     if (!pending) return result
+    busy = undefined
     const running = (e.background_tasks ?? []).filter(t => t.status === 'running' || t.status === 'pending')
     if (running.length > 0) {
       busy = `still running: ${running.map(t => t.description).join(', ')}`
       return result
     }
-    return { ...result, block: undefined }
+    return OWN_BLOCK.test(result.block ?? '') ? { ...result, block: undefined } : result
   })
 
   on('prompt.submit', ($, e, next) => {
-    if (e.origin.kind !== 'plugin') pending = undefined
-    if (e.origin.kind === 'composer' || e.origin.kind === 'bridge') for (const w of refused) allowed.add(w)
+    if (!(e.origin.kind === 'plugin' && e.origin.name === 'xtremeflow')) {
+      arrived++
+      if (pending) $.ui.toast('Not cleared: a new message came in first')
+      pending = undefined
+    }
+    if (PERSON.includes(e.origin.kind)) for (const w of refused) allowed.add(w)
     return next(e)
   })
 
@@ -112,17 +127,28 @@ export const register: Register = on => {
     pending = undefined
     busy = undefined
     if (e.isAborted) return done
+    const before = arrived
     $.clock.after(500, async () => {
-      const why = held ?? (await refusal($, note))
-      if (why) {
-        $.ui.toast(`Not cleared: ${why}`)
-        await $.prompt.submit({ text: `The conversation was not cleared: ${why}. Carry on here: ${first}` })
-        return
+      let cleared = false
+      try {
+        const why = held ?? (await refusal($, note))
+        // Whoever wrote meanwhile is answered first, in the conversation they wrote into.
+        if (arrived !== before) return
+        if (why) {
+          $.ui.toast(`Not cleared: ${why}`)
+          await $.prompt.submit({ text: `The conversation was not cleared: ${why}. Carry on here: ${first}` })
+          return
+        }
+        await $.command.run({ command: 'clear' })
+        cleared = true
+        await $.prompt.submit({
+          text: `The previous conversation was cleared on purpose, between two tickets. Read the handoff note at ${note} first; it says where the work stands. Then: ${first}`,
+        })
+      } catch (error) {
+        const what = `${cleared ? 'Cleared, but the work did not restart' : 'Not cleared'}: ${String(error)}`
+        $.ui.toast(what)
+        await $.prompt.submit({ text: `${what}. Read ${note} and carry on: ${first}` })
       }
-      await $.command.run({ command: 'clear' })
-      await $.prompt.submit({
-        text: `The previous conversation was cleared on purpose, between two tickets. Read the handoff note at ${note} first; it says where the work stands. Then: ${first}`,
-      })
     })
     return done
   })

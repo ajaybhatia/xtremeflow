@@ -11,7 +11,7 @@ function world(on: any, { age = 1000, size = 5, agents = [] as any[] } = {}) {
   on('tool.register', () => ({ value: { tool: TOOL } }))
   on('agent.list', () => ({ value: agents }))
   on('fs.stat', () => ({ value: { kind: 'file', size, mtimeMs: NOW - age, isLink: false } }))
-  on('classic.Stop', () => ({ block: 'keep going' }))
+  on('classic.Stop', (_: any, e: any) => ({ block: e.session_id === 'other' ? 'tests must pass' : 'XtremeFlow: keep going' }))
   on('ui.toast', () => ({ value: undefined }))
   on('turn.complete', () => ({ text: '' }))
   on('command.run', (_: any, e: any) => { seen.push(`/${e.command}`); return { text: '' } })
@@ -65,13 +65,34 @@ test("a person's message, an interrupt or a subagent stops it", async ($: any, o
 test('lets the turn stop past a block, but not with a shell running', async ($: any, on: any) => {
   const { seen, clock } = world(on)
   const stop = { session_id: 's', transcript_path: '/t', cwd: '/', stop_hook_active: false }
-  expect((await $.classic.Stop(stop)).block).toBe('keep going')
+  expect((await $.classic.Stop(stop)).block).toBe('XtremeFlow: keep going')
   await $.tool.run(input)
   expect((await $.classic.Stop(stop)).block).toBe(undefined)
   const shell = { id: 'b', type: 'shell', status: 'running', description: 'tests' }
-  expect((await $.classic.Stop({ ...stop, background_tasks: [shell] })).block).toBe('keep going')
+  expect((await $.classic.Stop({ ...stop, background_tasks: [shell] })).block).toBe('XtremeFlow: keep going')
   await $.turn.complete(end)
   await clock.advance(1000)
   expect(seen.includes('/clear')).toBe(false)
   expect(seen[0]).toContain('still running: tests')
+})
+
+test("another hook's block stays, and a finished shell no longer holds the clear", async ($: any, on: any) => {
+  const { seen, clock } = world(on)
+  const stop = { session_id: 's', transcript_path: '/t', cwd: '/', stop_hook_active: false }
+  await $.tool.run(input)
+  expect((await $.classic.Stop({ ...stop, session_id: 'other' })).block).toBe('tests must pass')
+  await $.classic.Stop({ ...stop, background_tasks: [{ id: 'b', type: 'shell', status: 'running', description: 'tests' }] })
+  await $.classic.Stop(stop)
+  await $.turn.complete(end)
+  await clock.advance(1000)
+  expect(seen[0]).toBe('/clear')
+})
+
+test('a message between the end of the turn and the clear calls it off', async ($: any, on: any) => {
+  const { seen, clock } = world(on)
+  await $.tool.run(input)
+  await $.turn.complete(end)
+  await $.prompt.submit({ text: 'wait', origin: { kind: 'composer' } })
+  await clock.advance(1000)
+  expect(seen.includes('/clear')).toBe(false)
 })
