@@ -6,21 +6,22 @@ Use the lowest model and effort that keep the quality. Roles name a **tier**. Th
 |---|---|
 | Docs, search, mechanical edits | fast, low |
 | Building, QA, E2E, orchestrating, including most high-risk builds | workhorse, medium |
-| Review at normal risk | workhorse, high |
-| QA, code review and security review at high risk, design of a risky part | strong, high |
+| Review at normal risk. QA and code review at high risk | workhorse, high |
+| Security review at high or critical risk, design of a risky part | strong, high |
+| QA and code review at critical risk, or once the ticket has failed a step twice | strong, high |
 | Building what cannot be specified in advance: the ticket says why | strong, high |
 
 The **frontier** tier, and effort above `high`, only when the human asks.
 
 ## Models by host
 
-Verified on 2026-12-13. Model names change. The tier is the contract, so check the host's own list (`/model`, `agy models`, `opencode models`) and use its current equivalent.
+Verified on 2026-12-13; the Claude names on 2026-12-25. Model names change. The tier is the contract, so check the host's own list (`/model`, `agy models`, `opencode models`) and use its current equivalent.
 
 | Tier | Claude Code | Antigravity | Codex |
 |---|---|---|---|
 | fast | `haiku` (Haiku 5.5) | Gemini 4 Hydrogen | `gpt-6-luna` |
-| workhorse | `sonnet` (Sonnet 5.5) | Gemini 4 Carbon, or Hydrogen at high effort where the plan has no Carbon | `gpt-6.2-sol` |
-| strong | `opus` (Opus 5.5) | Gemini 4 Neon, or Claude Opus 5.5 | `gpt-6.3-astra` |
+| workhorse | `sonnet` (Sonnet 5.6) | Gemini 4 Carbon, or Hydrogen at high effort where the plan has no Carbon | `gpt-6.2-sol` |
+| strong | `opus` (Opus 5.6) | Gemini 4 Neon, or Claude Opus 5.6 | `gpt-6.3-astra` |
 | frontier | `fable` (Fable 5.2) | Gemini 4 Neon at extra effort | `gpt-6.3-astra` at `xhigh` |
 
 | | Effort levels | Where to set model and effort |
@@ -35,8 +36,8 @@ Activation writes the Claude Code aliases and the Codex ids from `assets/hosts.j
 ## Rules
 
 - **The ceiling comes first.** `.xtremeflow/brief.md` (Team limits) records the highest model and effort the team allows, if it has stated one. Every role stays within it: use the highest allowed, and say so in the completion report.
-- **Every dispatch passes model and effort**: the ticket's for its build, reviews and second fix round, and the table's where it records none. Where the host takes them only from the agent file, say at the Launch gate that the ticket's values cannot apply, and ask the human to raise the files of `xf-reviewer` and `xf-qa` on high risk, and the reviewer's whenever the session that builds runs on a stronger model than it names.
-- **A review is never weaker than the build**, by the model that actually built it. When the ceiling caps the reviewer, the builder goes no higher. Nothing lowers `xf-approver`.
+- **Every dispatch passes model and effort**: the ticket's for its build, reviews and second fix round, and the table's where it records none. Where the host takes them only from the agent file, say at the Launch gate that the ticket's values cannot apply, and ask the human to raise the files of `xf-reviewer` and `xf-qa` on critical risk, once a ticket has failed a step twice, or whenever the build runs on a stronger model than they name.
+- **A review is never weaker than the build**, by the model that actually built it: this overrides the table, so a ticket built on the strong tier has its QA and code review there too. When the ceiling caps the reviewer, the builder goes no higher. Nothing lowers `xf-approver`.
 - **A different model reviews better.** With two model families or a mandated companion agent, review on the other.
 - **Failed once, the same model. Twice, one tier up**, with every finding so far.
 - **You build on the session's model.** A ticket that needs a stronger one, and the design of a risky part, go to a subagent on it.
