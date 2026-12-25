@@ -259,7 +259,7 @@ The bar the code is held to is in [`references/craft.md`](skills/xtremeflow/refe
 
 **Trackers:** GitHub and Azure DevOps commands were checked against the installed CLIs. GitLab, Jira, Bitbucket and Linear are written from their documentation. With no tracker, tickets are kept as files and the evidence goes into the pull request.
 
-**Models:** roles ask for a tier, not a model: fast for docs and searching, workhorse for building and for reviews at normal risk, strong for code and security review at high risk. The frontier tier is used only when you ask. [`references/models.md`](skills/xtremeflow/references/models.md) maps the tiers to current models on each agent. Each ticket carries the model, effort and owner you approve with the plan. If your team has a highest model or effort, say so: the agent keeps it in `.xtremeflow/brief.md` and stays within it. A ticket that fails review twice is retried on a stronger model, within that limit.
+**Models:** roles ask for a tier, not a model: fast for docs and searching, workhorse for building and for reviews at normal risk, strong for the security review at high risk, and for testing and code review only where the risk is critical, the ticket has failed a step twice, or it was built on the strong tier. The frontier tier is used only when you ask. [`references/models.md`](skills/xtremeflow/references/models.md) maps the tiers to current models on each agent. Each ticket carries the model, effort and owner you approve with the plan. If your team has a highest model or effort, say so: the agent keeps it in `.xtremeflow/brief.md` and stays within it. A ticket that fails review twice is retried on a stronger model, within that limit.
 
 ## The `xf` tool
 

@@ -7,9 +7,9 @@ Dispatch only what `SKILL.md` calls for: `qa` and `e2e` tickets, high-risk work,
 | Role | Agent | Tickets | Writes | Tier and effort |
 |---|---|---|---|---|
 | Implementer | `xf-implementer` | High-risk or parallel `build`, `ops`, `docs`, security fixes | Code and tests | workhorse, medium |
-| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` and `ops` tickets before their review | Tests only | workhorse, medium; high risk: strong, high |
+| QA engineer | `xf-qa` | `qa`. Also proves high-risk `build` and `ops` tickets before their review | Tests only | workhorse, medium; high risk: workhorse, high; critical risk, or a step failed twice: strong, high |
 | E2E engineer | `xf-e2e` | `e2e` | Tests only | workhorse, medium |
-| Reviewer | `xf-reviewer` | The reviews that `references/deliver.md` (Review) assigns it | Nothing | workhorse, high; high risk: strong, high |
+| Reviewer | `xf-reviewer` | The reviews that `references/deliver.md` (Review) assigns it | Nothing | workhorse, high; critical risk, or a step failed twice: strong, high |
 | Security reviewer | `xf-security` | `security` reviews, and the reviews that table assigns it | Nothing | strong, high |
 | Ticket lead | `xf-lead` | One started ticket of any type (A lead per ticket, below) | Nothing | workhorse, medium |
 | Approver | `xf-approver` | None. It rules on gates while the human is away (`references/away.md`). Only the main session dispatches it | Nothing | strong, high |
