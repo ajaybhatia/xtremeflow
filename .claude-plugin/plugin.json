@@ -1,7 +1,7 @@
 {
   "name": "xtremeflow",
   "displayName": "XtremeFlow",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "Engineering harness for coding agents. Shape the work with the human, then deliver it in an autonomous orchestrator loop: role agents, human approval gates, recorded evidence, and tickets and pull requests kept in your tracker.",
   "author": {
     "name": "Ajay Bhatia",
@@ -28,5 +28,13 @@
     "./skills/xtremeflow/roles/xf-qa.md",
     "./skills/xtremeflow/roles/xf-reviewer.md",
     "./skills/xtremeflow/roles/xf-security.md"
-  ]
+  ],
+  "userConfig": {
+    "headlessHosts": {
+      "type": "string",
+      "title": "Headless hosts that keep a session open",
+      "description": "Lets the agent clear between tickets in these hosts too, not only in the terminal. Comma-separated values of CLAUDE_CODE_ENTRYPOINT, for example t3-code. A session is cleared only from the host's second message on. Name only a host that keeps taking messages after a turn ends. Leave empty otherwise.",
+      "default": ""
+    }
+  }
 }

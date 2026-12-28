@@ -33,11 +33,14 @@ async function refusal($: EngineInterface, note: string) {
   return undefined
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  const headlessHosts = String(options?.headlessHosts ?? '')
   let pending: Pending | undefined
   // Background work seen when the turn tried to stop: only the Stop event lists shells.
   let busy: string | undefined
   let interactive = true
+  // Messages the host or a person has sent this process. A one-shot run only ever gets one.
+  let heard = 0
   // The person wrote while the turn ran: the tool refuses once, so that the message is not wiped unanswered.
   let interjected = false
   // Counts what arrives from anywhere but this mod: one that arrives while a clear is due calls it off.
@@ -90,8 +93,15 @@ export const register: Register = on => {
   on('tool.run', { tool: TOOL }, async ($, e) => {
     const { note, next: first } = e as unknown as Pending
     if (e.agentId) return { result: 'Not cleared: only the main conversation can do this.', isError: true }
-    // A headless run ends with its turn, and would end with the work undone.
-    if (!interactive) return { result: 'Not cleared: nobody can be cleared and carried on in a headless session. Carry on here.', isError: true }
+    // A headless run may end with its turn, and would end with the work undone. It is cleared only when the
+    // person named its host and the host has already come back with a second message. The name alone is not
+    // enough: a one-shot run started from a shell inside that host inherits it.
+    if (!interactive) {
+      const host = await $.env.get('CLAUDE_CODE_ENTRYPOINT')
+      if (!host || !headlessHosts.split(',').some(h => h.trim() === host) || heard < 2) {
+        return { result: 'Not cleared: nobody is at this session and it may end with the turn, with the work undone. Carry on here. A headless host is cleared only when the XtremeFlow plugin setting `headlessHosts` names it and it has sent a second message.', isError: true }
+      }
+    }
     const why = await refusal($, note)
     if (why) return { result: `Not cleared: ${why}.`, isError: true }
     if (interjected) {
@@ -123,6 +133,7 @@ export const register: Register = on => {
       pending = undefined
     }
     if (PERSON.includes(e.origin.kind)) {
+      heard++
       if ((e as unknown as { turnId?: string }).turnId) interjected = true
       for (const w of refused) allowed.add(w)
     }

@@ -317,7 +317,7 @@ On Claude Code, `xf usage` estimates the tokens each role and ticket took. On an
 
 The plugin carries a mod, a small program that runs inside Claude Code (2.1.287 or later, on unless you turned mods off; the skills CLI does not install it):
 
-- **It clears the context between tickets** and carries on from a note the agent saved. It does not clear while a helper or a background command runs, or when the note is older than ten minutes. A message from you cancels it. Gates still wait for you, and a `claude -p` run is never cleared. It is tested in the terminal, not in the desktop app or an IDE. If Claude Code asks permission for `clear_and_continue`, allow it for good.
+- **It clears the context between tickets** and carries on from a note the agent saved. It does not clear while a helper or a background command runs, or when the note is older than ten minutes. A message from you cancels it. Gates still wait for you. A headless session is never cleared unless you name its host in the plugin setting `headlessHosts` (for T3 Code: `t3-code`) and the host has sent that Claude process a second message, so a one-shot run, which gets only one, is left alone. A host that starts Claude anew for each message is therefore never cleared. Name only a host that keeps the session open. It is tested in the terminal and in a headless session with streamed input, not inside T3 Code, the desktop app or an IDE. If Claude Code asks permission for `clear_and_continue`, allow it for good.
 - **It watches your subscription's limits.** It tells you at 75% of the 5-hour or weekly window, and from 90% it refuses the start of a new ticket until you write something. No check or review is ever skipped to save usage.
 
 ## Keeping the cost down
