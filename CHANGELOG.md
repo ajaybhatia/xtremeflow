@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0 - 2026-12-28
+
+- The context can be cleared between tickets in a headless session that stays open, for the hosts you name in the new plugin setting `headlessHosts` (for T3 Code: `t3-code`). Empty by default, and only from the host's second message on, so a one-shot run is left alone.
+
 ## 1.8.1 - 2026-12-25
 
 - A ticket that could be accepted but conflicts with another change goes back once without spending a fix cycle: `xf ticket set <id> in-progress --conflict`. `xf` asks git whether the conflict is there.

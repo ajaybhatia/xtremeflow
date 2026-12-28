@@ -106,3 +106,56 @@ test('a message that arrives during the turn refuses the clear once', async ($: 
   await clock.advance(1000)
   expect(seen.includes('/clear')).toBe(true)
 })
+
+// A session nobody is at. Each message comes from the host between turns, as `sdk`.
+async function headless($: any, on: any, { host = 't3-code' as string | null, messages = 2 } = {}) {
+  const w = world(on)
+  on('env.get', () => ({ value: host ?? undefined }))
+  await $.session.start({ cwd: '/', surface: null, isInteractive: false })
+  for (let i = 0; i < messages; i++) await $.prompt.submit({ text: `m${i}`, origin: { kind: 'sdk' } })
+  // What is not from the host does not count: a task notification reaches a one-shot run too.
+  await $.prompt.submit({ text: 'task done', origin: { kind: 'system' } })
+  w.seen.length = 0
+  const r = await $.tool.run(input)
+  await $.turn.complete(end)
+  await w.clock.advance(1000)
+  return { r, seen: w.seen, clock: w.clock }
+}
+const named = { options: { headlessHosts: 'other, t3-code' } }
+
+test('clears a named headless host from its second message on, and again later', named, async ($: any, on: any) => {
+  const { r, seen, clock } = await headless($, on)
+  expect(r.isError).toBe(undefined)
+  expect(seen[0]).toBe('/clear')
+  expect(seen[1]).toContain('/n.md')
+  expect((await $.tool.run(input)).isError).toBe(undefined)
+  await $.turn.complete(end)
+  await clock.advance(1000)
+  expect(seen.filter(s => s === '/clear').length).toBe(2)
+})
+
+test('never clears a headless session unless the person named a host', async ($: any, on: any) => {
+  const { r, seen } = await headless($, on)
+  expect(r.isError).toBe(true)
+  expect(seen.length).toBe(0)
+})
+
+for (const [name, how] of [
+  ['of a host that was not named', { host: 'sdk-ts' }],
+  ['with no host name at all', { host: null }],
+  // A one-shot run started from a shell inside the named host inherits its name.
+  ['that has had only its one message', { messages: 1 }],
+] as const) {
+  test(`never clears a headless session ${name}`, named, async ($: any, on: any) => {
+    const { r, seen } = await headless($, on, how as any)
+    expect(r.isError).toBe(true)
+    expect(seen.length).toBe(0)
+  })
+}
+
+// An empty setting splits to one empty name, which an empty variable must not match.
+test('never clears a headless session with an empty host name', async ($: any, on: any) => {
+  const { r, seen } = await headless($, on, { host: '' })
+  expect(r.isError).toBe(true)
+  expect(seen.length).toBe(0)
+})
